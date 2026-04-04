@@ -1,0 +1,103 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-family);
+  
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-tertiary: var(--tertiary);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-accent: var(--surface-accent);
+  --color-text-main: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  
+  --radius-xl: 1.5rem;
+  --radius-2xl: 2rem;
+}
+
+:root {
+  /* Default Dark Mode (Night) */
+  --font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --primary: #00D1FF;
+  --secondary: #FF00FF;
+  --tertiary: #1e00e1;
+  --surface: #0A0A0B;
+  --surface-soft: #141416;
+  --surface-accent: #1C1C1E;
+  --text-main: #FFFFFF;
+  --text-muted: #9CA3AF;
+  --glass-bg: rgba(0, 0, 0, 0.4);
+  --glass-border: rgba(255, 255, 255, 0.05);
+  --bg-gradient-1: rgba(0, 209, 255, 0.05);
+  --bg-gradient-2: rgba(255, 0, 255, 0.05);
+}
+
+.light {
+  /* Light Mode (Sun) */
+  --font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --primary: #018e97;
+  --secondary: #721f33;
+  --tertiary: #1e00e1;
+  --surface: #f8fafc;
+  --surface-soft: #f1f5f9;
+  --surface-accent: #e2e8f0;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-border: rgba(0, 0, 0, 0.05);
+  --bg-gradient-1: rgba(1, 142, 151, 0.05);
+  --bg-gradient-2: rgba(114, 31, 51, 0.05);
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-text-main font-sans antialiased;
+    background-image: 
+      radial-gradient(circle at 0% 0%, var(--bg-gradient-1) 0%, transparent 50%),
+      radial-gradient(circle at 100% 100%, var(--bg-gradient-2) 0%, transparent 50%);
+    background-attachment: fixed;
+  }
+}
+
+.glass {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+}
+
+.glass-dark {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border);
+}
+
+.text-gradient {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary;
+}
+
+.btn-primary {
+  @apply px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-semibold 
+         hover:opacity-90 transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+}
+
+.btn-secondary {
+  @apply px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-text-main font-semibold 
+         hover:bg-white/10 transition-all active:scale-95;
+}
+
+.light .btn-secondary {
+  @apply bg-black/5 border-black/10;
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
