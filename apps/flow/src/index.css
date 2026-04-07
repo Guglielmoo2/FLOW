@@ -1,0 +1,62 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&family=Inter:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-headline: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary:           #cc97ff;
+  --color-primary-dim:       #9c48ea;
+  --color-primary-container: #c284ff;
+  --color-on-primary:        #47007c;
+
+  --color-secondary:     #7799ff;
+  --color-secondary-dim: #316bf3;
+  --color-on-secondary:  #001b55;
+
+  --color-tertiary:     #ff6a9f;
+  --color-tertiary-dim: #ff6a9f;
+
+  --color-background:                #0d0d19;
+  --color-surface:                   #0d0d19;
+  --color-surface-container:         #181827;
+  --color-surface-container-high:    #1e1e2f;
+  --color-surface-container-highest: #242436;
+  --color-surface-container-low:     #121220;
+  --color-surface-container-lowest:  #000000;
+
+  --color-on-surface:         #e9e6f8;
+  --color-on-surface-variant: #aba9ba;
+  --color-outline:            #757484;
+  --color-outline-variant:    #474655;
+
+  --color-error:           #ff6e84;
+  --color-error-container: #a70138;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-on-surface font-body antialiased overflow-x-hidden;
+    background-color: #000;
+  }
+
+  #root {
+    @apply min-h-screen flex justify-center;
+  }
+}
+
+/* Simulated phone frame on desktop */
+.app-container {
+  @apply w-full min-h-screen bg-background relative flex flex-col;
+  max-width: 500px;
+  margin: 0 auto;
+  box-shadow: 0 0 100px rgba(0, 0, 0, 0.5);
+}
+
+/* Safe area utilities */
+.safe-top    { padding-top:    env(safe-area-inset-top, 0px); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* Scrollbar hidden */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
