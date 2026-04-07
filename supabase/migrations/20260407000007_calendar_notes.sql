@@ -1,44 +1,64 @@
--- calendar_notes: note giornaliere per venue, usate da EventsAgenda
--- Rollback: DROP TABLE public.calendar_notes;
+-- =============================================================
+-- FLOW — calendar_notes
+-- Migration: 20260407000007
+-- Description: Note giornaliere per venue, usate da EventsAgenda
+-- Corrette da 20260407000008 e 20260407000009
+--
+-- Rollback:
+--   DROP TABLE public.calendar_notes;
+-- =============================================================
 
-CREATE TABLE IF NOT EXISTS public.calendar_notes (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  venue_id    uuid NOT NULL REFERENCES public.venues(id) ON DELETE CASCADE,
-  note_date   date NOT NULL,
-  body        text NOT NULL CHECK (char_length(body) > 0),
-  updated_by  uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  updated_at  timestamptz NOT NULL DEFAULT now(),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT calendar_notes_venue_date_unique UNIQUE (venue_id, note_date)
+create table if not exists public.calendar_notes (
+  id          uuid        primary key default gen_random_uuid(),
+  venue_id    uuid        not null references public.venues (id) on delete cascade,
+  note_date   date        not null,
+  body        text        not null,
+  created_by  uuid        references public.users (id) on delete set null,
+  updated_by  uuid        references public.users (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+
+  constraint calendar_notes_venue_date_unique unique (venue_id, note_date),
+  constraint calendar_notes_body_nonempty     check (char_length(body) > 0)
 );
 
--- Index per query per venue + range di date
-CREATE INDEX IF NOT EXISTS calendar_notes_venue_date_idx
-  ON public.calendar_notes (venue_id, note_date);
+comment on table public.calendar_notes is
+  'One note per day per venue — used by EventsAgenda calendar. Upsert by (venue_id, note_date).';
+
+-- Index per query per venue + range di date (caricamento mensile)
+create index if not exists calendar_notes_venue_date_idx
+  on public.calendar_notes (venue_id, note_date);
+
+-- updated_at auto-aggiornato (riusa set_updated_at() definita in migration 001)
+drop trigger if exists trg_calendar_notes_updated_at on public.calendar_notes;
+create trigger trg_calendar_notes_updated_at
+  before update on public.calendar_notes
+  for each row execute function public.set_updated_at();
 
 -- RLS
-ALTER TABLE public.calendar_notes ENABLE ROW LEVEL SECURITY;
+alter table public.calendar_notes enable row level security;
 
--- SELECT: qualsiasi membro del venue (viewer+)
-CREATE POLICY "calendar_notes_select" ON public.calendar_notes
-  FOR SELECT USING (
-    is_venue_member(venue_id) OR is_super_admin()
+-- SELECT: editor+ (contenuto editoriale, non operational data per tutto lo staff)
+create policy "calendar_notes: editor read" on public.calendar_notes
+  for select using (
+    public.has_venue_role(venue_id, 'venue_admin', 'manager', 'editor')
+    or public.is_super_admin()
   );
 
 -- INSERT: editor+
-CREATE POLICY "calendar_notes_insert" ON public.calendar_notes
-  FOR INSERT WITH CHECK (
-    has_venue_role(venue_id, 'editor', 'manager', 'venue_admin', 'super_admin') OR is_super_admin()
+create policy "calendar_notes: editor write" on public.calendar_notes
+  for insert with check (
+    public.has_venue_role(venue_id, 'venue_admin', 'manager', 'editor')
   );
 
 -- UPDATE: editor+
-CREATE POLICY "calendar_notes_update" ON public.calendar_notes
-  FOR UPDATE USING (
-    has_venue_role(venue_id, 'editor', 'manager', 'venue_admin', 'super_admin') OR is_super_admin()
+create policy "calendar_notes: editor update" on public.calendar_notes
+  for update using (
+    public.has_venue_role(venue_id, 'venue_admin', 'manager', 'editor')
   );
 
 -- DELETE: manager+
-CREATE POLICY "calendar_notes_delete" ON public.calendar_notes
-  FOR DELETE USING (
-    has_venue_role(venue_id, 'manager', 'venue_admin', 'super_admin') OR is_super_admin()
+create policy "calendar_notes: manager delete" on public.calendar_notes
+  for delete using (
+    public.has_venue_role(venue_id, 'venue_admin', 'manager') or public.is_super_admin()
   );

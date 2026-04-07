@@ -78,7 +78,7 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     if (!selectedVenue?.id) return;
-    analyticsService.getLatest(selectedVenue.id, 'event').then(setSnapshot).catch(console.error);
+    analyticsService.getLatest(selectedVenue.id, 'daily').then(setSnapshot).catch(console.error);
   }, [selectedVenue?.id]);
 
   const payload = snapshot?.payloadJson ?? {};
