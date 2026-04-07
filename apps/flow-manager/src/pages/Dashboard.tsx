@@ -1,10 +1,10 @@
-import React from 'react';
-import { 
-  TrendingUp, 
-  Users, 
-  DollarSign, 
-  Clock, 
-  ArrowUpRight, 
+import React, { useEffect, useState } from 'react';
+import {
+  TrendingUp,
+  Users,
+  DollarSign,
+  Clock,
+  ArrowUpRight,
   ArrowDownRight,
   MoreHorizontal,
   MessageSquare,
@@ -26,6 +26,8 @@ import { TopBar } from '../components/TopBar';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { useVenue } from '../context/VenueContext';
+import { analyticsService } from '../shared/data/analytics';
+import type { AnalyticsSnapshot } from '../shared/domain/types';
 
 const data = [
   { name: '18:00', revenue: 4000, costs: 2400 },
@@ -47,12 +49,6 @@ const barData = [
   { name: 'Sun', value: 349 },
 ];
 
-const metrics = [
-  { label: 'Total Revenue', value: '$124,500', change: 12.5, trend: 'up', icon: DollarSign },
-  { label: 'Avg. Occupancy', value: '84%', change: -2.4, trend: 'down', icon: Users },
-  { label: 'Active Staff', value: '42', change: 4, trend: 'up', icon: Users },
-  { label: 'Peak Time', value: '22:45', change: 0, trend: 'neutral', icon: Clock },
-];
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -78,6 +74,24 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 export const Dashboard: React.FC = () => {
   const { selectedVenue } = useVenue();
+  const [snapshot, setSnapshot] = useState<AnalyticsSnapshot | null>(null);
+
+  useEffect(() => {
+    if (!selectedVenue?.id) return;
+    analyticsService.getLatest(selectedVenue.id, 'event').then(setSnapshot).catch(console.error);
+  }, [selectedVenue?.id]);
+
+  const payload = snapshot?.payloadJson ?? {};
+  const totalRevenue = payload.totalRevenue != null ? `€${Number(payload.totalRevenue).toLocaleString()}` : '—';
+  const occupancyRate = payload.occupancyRate != null ? `${Math.round(Number(payload.occupancyRate) * 100)}%` : '—';
+  const avgSpend = payload.avgSpend != null ? `€${Number(payload.avgSpend).toFixed(0)}` : '—';
+
+  const metrics = [
+    { label: 'Total Revenue', value: totalRevenue, change: 12.5, trend: 'up' as const, icon: DollarSign },
+    { label: 'Avg. Occupancy', value: occupancyRate, change: -2.4, trend: 'down' as const, icon: Users },
+    { label: 'Avg. Spend', value: avgSpend, change: 4, trend: 'up' as const, icon: Users },
+    { label: 'Peak Time', value: '22:45', change: 0, trend: 'neutral' as const, icon: Clock },
+  ];
 
   return (
     <div className="flex-1 min-h-screen bg-surface transition-colors duration-500">

@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
-import { 
-  Users, 
-  UserCheck, 
-  TrendingUp, 
-  DollarSign, 
-  Clock, 
-  Star, 
-  MessageSquare, 
-  MoreHorizontal, 
+import React, { useState, useEffect } from 'react';
+import {
+  Users,
+  UserCheck,
+  TrendingUp,
+  DollarSign,
+  Clock,
+  Star,
+  MessageSquare,
+  MoreHorizontal,
   Search,
   Filter,
   ArrowUpRight,
@@ -28,76 +28,28 @@ import { cn } from '../lib/utils';
 import { useVenue } from '../context/VenueContext';
 import { TopBar } from '../components/TopBar';
 import { StaffMember } from '../types';
+import { staffService } from '../shared/data/staff';
+import type { StaffMember as DbStaff } from '../shared/domain/types';
 
-const mockStaff: StaffMember[] = [
-  {
-    id: '1',
-    name: 'Marco Rossi',
-    role: 'Manager',
-    status: 'on-duty',
-    performance: 98,
-    shiftStart: '18:00',
-    shiftEnd: '02:00',
-    avatar: 'https://picsum.photos/seed/staff1/100/100',
-    venue: 'Opus Club'
-  },
-  {
-    id: '2',
-    name: 'Alessandro PR',
-    role: 'PR',
-    status: 'on-duty',
-    performance: 95,
-    shiftStart: '22:00',
-    shiftEnd: '04:00',
-    avatar: 'https://picsum.photos/seed/staff2/100/100',
-    venue: 'Opus Club',
-    totalRevenueGenerated: 12500,
-    commissionRate: 0.20,
-    tablesManaged: 8
-  },
-  {
-    id: '3',
-    name: 'Matteo PR',
-    role: 'PR',
-    status: 'on-duty',
-    performance: 92,
-    shiftStart: '22:00',
-    shiftEnd: '04:00',
-    avatar: 'https://picsum.photos/seed/staff3/100/100',
-    venue: 'Opus Club',
-    totalRevenueGenerated: 8400,
-    commissionRate: 0.20,
-    tablesManaged: 5
-  },
-  {
-    id: '4',
-    name: 'Sofia PR',
-    role: 'PR',
-    status: 'on-break',
-    performance: 88,
-    shiftStart: '22:00',
-    shiftEnd: '04:00',
-    avatar: 'https://picsum.photos/seed/staff4/100/100',
-    venue: 'Opus Club',
-    totalRevenueGenerated: 15600,
-    commissionRate: 0.20,
-    tablesManaged: 12
-  },
-  {
-    id: '5',
-    name: 'Elena PR',
-    role: 'PR',
-    status: 'off-duty',
-    performance: 99,
-    shiftStart: '22:00',
-    shiftEnd: '04:00',
-    avatar: 'https://picsum.photos/seed/staff5/100/100',
-    venue: 'Opus Club',
-    totalRevenueGenerated: 21000,
-    commissionRate: 0.20,
-    tablesManaged: 15
-  }
-];
+function toUiStaff(s: DbStaff, venueName: string): StaffMember {
+  const isPR = s.roleTitle?.toLowerCase().includes('pr') ?? false;
+  const statusMap: Record<string, StaffMember['status']> = {
+    active: 'on-duty',
+    inactive: 'off-duty',
+  };
+  return {
+    id: s.id,
+    name: s.name,
+    role: isPR ? 'PR' : 'Manager',
+    status: statusMap[s.status] ?? 'off-duty',
+    performance: 0,
+    shiftStart: '',
+    shiftEnd: '',
+    avatar: s.imageUrl ?? '',
+    venue: venueName,
+    commissionRate: isPR ? 0.20 : undefined,
+  };
+}
 
 const RoleIcon = ({ role }: { role: StaffMember['role'] }) => {
   switch (role) {
@@ -109,11 +61,19 @@ const RoleIcon = ({ role }: { role: StaffMember['role'] }) => {
 
 export const Staffing: React.FC = () => {
   const { selectedVenue } = useVenue();
+  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('All');
 
-  const filteredStaff = mockStaff.filter(s => 
-    s.venue === selectedVenue?.name &&
+  useEffect(() => {
+    if (!selectedVenue?.id) return;
+    staffService
+      .listByVenue({ venueId: selectedVenue.id })
+      .then((data) => setStaff(data.map((s) => toUiStaff(s, selectedVenue.name))))
+      .catch(console.error);
+  }, [selectedVenue?.id]);
+
+  const filteredStaff = staff.filter(s =>
     (roleFilter === 'All' || s.role === roleFilter) &&
     s.name.toLowerCase().includes(searchQuery.toLowerCase())
   );

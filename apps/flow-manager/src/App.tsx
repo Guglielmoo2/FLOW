@@ -10,19 +10,32 @@ import { Analytics } from './pages/Analytics';
 import { AIInsights } from './pages/AIInsights';
 import { Staffing } from './pages/Staffing';
 import { Profile } from './pages/Profile';
+import { Login } from './pages/Login';
 import { ThinkingAssistant } from './components/ThinkingAssistant';
 import { VenueProvider, useVenue } from './context/VenueContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { SidebarProvider, useSidebar } from './context/SidebarContext';
 import { cn } from './lib/utils';
 
+// Requires auth only (used for venue selection screen)
+const AuthRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { session, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  if (!session) return <Navigate to="/login" state={{ from: location }} replace />;
+  return <>{children}</>;
+};
+
+// Requires auth + a selected venue (used for all inner pages)
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { session, loading } = useAuth();
   const { selectedVenue } = useVenue();
   const location = useLocation();
 
-  if (!selectedVenue) {
-    return <Navigate to="/" state={{ from: location }} replace />;
-  }
+  if (loading) return null;
+  if (!session) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!selectedVenue) return <Navigate to="/" state={{ from: location }} replace />;
 
   return <>{children}</>;
 };
@@ -30,10 +43,14 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 function AppContent() {
   const { selectedVenue } = useVenue();
   const location = useLocation();
+  const { session, loading: authLoading } = useAuth();
+  const { sidebarWidth, setSidebarWidth, isCollapsed, setIsCollapsed } = useSidebar();
   const isVenueSelection = location.pathname === '/';
   const isEventEditor = location.pathname === '/event-editor';
-  const shouldShowSidebar = !isVenueSelection && !isEventEditor;
-  const { sidebarWidth, setSidebarWidth, isCollapsed, setIsCollapsed } = useSidebar();
+  const isLogin = location.pathname === '/login';
+  const shouldShowSidebar = !isVenueSelection && !isEventEditor && !isLogin && !!session;
+
+  if (authLoading) return null;
 
   const effectiveWidth = isCollapsed ? 0 : sidebarWidth;
 
@@ -53,7 +70,8 @@ function AppContent() {
         style={{ marginLeft: shouldShowSidebar ? `${effectiveWidth}px` : '0px' }}
       >
         <Routes>
-          <Route path="/" element={<VenueSelection />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<AuthRoute><VenueSelection /></AuthRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/operations" element={<ProtectedRoute><Operations /></ProtectedRoute>} />
           <Route path="/agenda" element={<ProtectedRoute><EventsAgenda /></ProtectedRoute>} />
@@ -74,13 +92,15 @@ function AppContent() {
 function App() {
   return (
     <ThemeProvider>
-      <VenueProvider>
-        <SidebarProvider>
-          <Router>
-            <AppContent />
-          </Router>
-        </SidebarProvider>
-      </VenueProvider>
+      <AuthProvider>
+        <VenueProvider>
+          <SidebarProvider>
+            <Router>
+              <AppContent />
+            </Router>
+          </SidebarProvider>
+        </VenueProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

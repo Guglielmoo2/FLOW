@@ -122,5 +122,5 @@ create trigger on_auth_user_created
   for each row
   execute function public.handle_new_user();
 
-comment on trigger on_auth_user_created on auth.users is
-  'Mirrors every new auth.users row into public.users via handle_new_user().';
+-- Note: COMMENT ON TRIGGER requires ownership of auth.users (Supabase restriction).
+-- The trigger is documented in IMPLEMENTATION_NOTES.md instead.

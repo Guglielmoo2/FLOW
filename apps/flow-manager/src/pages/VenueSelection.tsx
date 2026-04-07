@@ -1,45 +1,34 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, TrendingUp, MapPin, ArrowRight, PlusCircle } from 'lucide-react';
+import { MapPin, ArrowRight, PlusCircle } from 'lucide-react';
 import { TopBar } from '../components/TopBar';
 import { Venue } from '../types';
 import { motion } from 'motion/react';
 import { useVenue } from '../context/VenueContext';
+import { venueService } from '../shared/data/venues';
+import type { Venue as DbVenue } from '../shared/domain/types';
 
-const venues: Venue[] = [
-  {
-    id: '1',
-    name: 'Opus Club',
-    location: 'Downtown, 5th Ave',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&q=80&w=1000',
-  },
-  {
-    id: '2',
-    name: 'Skyline Terrace',
-    location: 'Rooftop, Central Park',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?auto=format&fit=crop&q=80&w=1000',
-  },
-  {
-    id: '3',
-    name: 'The Underground Club',
-    location: 'SOHO District',
-    status: 'maintenance',
-    image: 'https://images.unsplash.com/photo-1514525253361-bee8718a340b?auto=format&fit=crop&q=80&w=1000',
-  },
-  {
-    id: '4',
-    name: 'Garden Pavilion',
-    location: 'East Side Gardens',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&q=80&w=1000',
-  },
-];
+function toUiVenue(v: DbVenue): Venue {
+  return {
+    id: v.id,
+    name: v.name,
+    location: v.description ?? '',
+    status: v.status,
+    image: v.imageUrl ?? '',
+  };
+}
 
 export const VenueSelection: React.FC = () => {
   const navigate = useNavigate();
   const { setSelectedVenue } = useVenue();
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [loadingVenues, setLoadingVenues] = useState(true);
+
+  useEffect(() => {
+    venueService.list().then((data) => {
+      setVenues(data.map(toUiVenue));
+    }).catch(console.error).finally(() => setLoadingVenues(false));
+  }, []);
 
   const handleVenueSelect = (venue: Venue) => {
     setSelectedVenue(venue);
@@ -49,8 +38,11 @@ export const VenueSelection: React.FC = () => {
   return (
     <div className="flex-1 min-h-screen bg-surface">
       <TopBar title="Venue Selection" subtitle="Select a venue to manage operations and insights" />
-      
+
       <main className="p-8 max-w-7xl mx-auto">
+        {loadingVenues && (
+          <p className="text-text-muted text-sm">Loading venues…</p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {venues.map((venue, index) => (
             <motion.div

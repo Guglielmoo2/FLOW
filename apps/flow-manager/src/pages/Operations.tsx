@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { 
-  Users, 
-  Maximize2, 
-  Minimize2, 
-  Filter, 
+import React, { useState, useEffect } from 'react';
+import {
+  Users,
+  Maximize2,
+  Minimize2,
+  Filter,
   LayoutGrid,
   Search,
   CheckCircle2,
@@ -19,31 +19,48 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { useVenue } from '../context/VenueContext';
+import { tableService } from '../shared/data/tables';
+import type { EventTable as DbTable } from '../shared/domain/types';
 
-const tables: Table[] = [
-  { id: '1', number: '101', capacity: 4, status: 'occupied', x: 150, y: 100, type: 'standard', totalSpend: 450 },
-  { id: '2', number: '102', capacity: 4, status: 'available', x: 300, y: 100, type: 'standard' },
-  { id: '3', number: '103', capacity: 6, status: 'reserved', x: 450, y: 100, type: 'booth', totalSpend: 1250, reservedBottles: ['Dom Pérignon', 'Grey Goose 1.5L'] },
-  { id: '4', number: 'V1', capacity: 8, status: 'occupied', x: 100, y: 250, type: 'vip', totalSpend: 3200, reservedBottles: ['Ace of Spades', 'Belvedere 3L'] },
-  { id: '5', number: 'V2', capacity: 8, status: 'occupied', x: 300, y: 250, type: 'vip', totalSpend: 1800 },
-  { id: '6', number: 'V3', capacity: 8, status: 'cleaning', x: 500, y: 250, type: 'vip' },
-  { id: '7', number: '201', capacity: 2, status: 'available', x: 150, y: 400, type: 'standard' },
-  { id: '8', number: '202', capacity: 2, status: 'occupied', x: 300, y: 400, type: 'standard', totalSpend: 280 },
-  { id: '9', number: '203', capacity: 4, status: 'available', x: 450, y: 400, type: 'standard' },
-];
-
-const occupancyData = [
-  { name: 'Occupied', value: 45, color: '#00D1FF' },
-  { name: 'Available', value: 35, color: '#ffffff10' },
-  { name: 'Reserved', value: 20, color: '#FF00FF' },
-];
+function toUiTable(t: DbTable): Table {
+  return {
+    id: t.id,
+    number: t.tableNumber,
+    capacity: t.capacity,
+    status: t.status,
+    x: t.posX ?? 100,
+    y: t.posY ?? 100,
+    type: t.tableType,
+  };
+}
 
 export const Operations: React.FC = () => {
   const { selectedVenue } = useVenue();
+  const [tables, setTables] = useState<Table[]>([]);
   const [selectedTable, setSelectedTable] = useState<Table | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [sidebarWidth, setSidebarWidth] = useState(384); // Default 96 * 4 = 384px
+  const [sidebarWidth, setSidebarWidth] = useState(384);
   const [isResizing, setIsResizing] = useState(false);
+
+  useEffect(() => {
+    if (!selectedVenue?.id) return;
+    tableService
+      .listByVenue({ venueId: selectedVenue.id })
+      .then((data) => setTables(data.map(toUiTable)))
+      .catch(console.error);
+  }, [selectedVenue?.id]);
+
+  const total = tables.length || 1;
+  const occupied = tables.filter(t => t.status === 'occupied').length;
+  const available = tables.filter(t => t.status === 'available').length;
+  const reservedOrCleaning = tables.filter(t => t.status === 'reserved' || t.status === 'cleaning').length;
+  const totalGuests = tables.filter(t => t.status === 'occupied').reduce((sum, t) => sum + t.capacity, 0);
+
+  const occupancyData = [
+    { name: 'Occupied', value: Math.round((occupied / total) * 100), color: '#00D1FF' },
+    { name: 'Available', value: Math.round((available / total) * 100), color: '#ffffff10' },
+    { name: 'Reserved', value: Math.round((reservedOrCleaning / total) * 100), color: '#FF00FF' },
+  ];
 
   const startResizing = React.useCallback((e: React.MouseEvent) => {
     setIsResizing(true);
@@ -195,7 +212,7 @@ export const Operations: React.FC = () => {
             <div className="grid grid-cols-2 gap-4 mb-8">
               <div className="p-4 rounded-2xl bg-surface-soft border border-surface-accent">
                 <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mb-1">Occupancy</p>
-                <p className="text-2xl font-bold text-text-main">84%</p>
+                <p className="text-2xl font-bold text-text-main">{total > 1 ? `${Math.round((occupied / total) * 100)}%` : '—'}</p>
                 <div className="flex items-center gap-1 text-[10px] text-primary font-bold mt-2">
                   <TrendingUp className="w-3 h-3" />
                   +4.2%
@@ -230,7 +247,7 @@ export const Operations: React.FC = () => {
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-2xl font-bold text-text-main">124</span>
+                <span className="text-2xl font-bold text-text-main">{totalGuests}</span>
                 <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Guests</span>
               </div>
             </div>

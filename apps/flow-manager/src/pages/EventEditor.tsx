@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -59,6 +59,9 @@ import { cn } from '../lib/utils';
 import { useVenue } from '../context/VenueContext';
 import { useSidebar } from '../context/SidebarContext';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { eventService } from '../shared/data/events';
+import { auditService } from '../shared/data/audit';
+import type { Event as DbEvent } from '../shared/domain/types';
 
 const steps = [
   { id: 'basics', label: 'Basics', icon: FileText },
@@ -69,10 +72,33 @@ const steps = [
   { id: 'staff', label: 'Staff', icon: Users },
 ];
 
+function dbEventToFormData(e: DbEvent, venueName: string) {
+  return {
+    title:       e.title,
+    description: e.description ?? '',
+    type:        'Night Party',
+    category:    e.category ?? 'Nightlife',
+    venue:       venueName,
+    date:        e.date ?? '',
+    startTime:   e.startTime ?? '20:00',
+    endTime:     e.endTime ?? '04:00',
+    tags:        [] as string[],
+    videoUrl:    '',
+    tickets:     [] as { id: number; type: string; price: number; sold: number; total: number; status: string }[],
+    tables:      [] as { id: number; type: string; price: number; limit: number; tier: string }[],
+    staff:       [] as { id: number; name: string; role: string; status: string; type: string; image: string }[],
+  };
+}
+
 export const EventEditor: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const eventId = searchParams.get('eventId') ?? undefined;
+  const isEditMode = Boolean(eventId);
+
   const { selectedVenue } = useVenue();
   const { isCollapsed, setIsCollapsed } = useSidebar();
+  const [loadingEvent, setLoadingEvent] = useState(isEditMode);
   const [currentStep, setCurrentStep] = useState(0);
   const [viewMode, setViewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [showSectionPicker, setShowSectionPicker] = useState(false);
@@ -171,14 +197,32 @@ export const EventEditor: React.FC = () => {
     ]
   });
 
+  // Load existing event in edit mode
+  useEffect(() => {
+    if (!eventId) return;
+    setLoadingEvent(true);
+    eventService.getById(eventId)
+      .then((event) => {
+        if (event && selectedVenue) {
+          const loaded = dbEventToFormData(event, selectedVenue.name);
+          setFormData(loaded);
+          // Reset history to loaded state so undo doesn't go back to empty form
+          setHistory([{ formData: JSON.parse(JSON.stringify(loaded)), sections: JSON.parse(JSON.stringify(sections)) }]);
+          setHistoryIndex(0);
+        }
+      })
+      .catch(console.error)
+      .finally(() => setLoadingEvent(false));
+  }, [eventId, selectedVenue?.id]);
+
   // Undo/Redo History
   const [history, setHistory] = useState<{ formData: any; sections: any }[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const isInternalUpdate = React.useRef(false);
 
-  // Initialize history
+  // Initialize history (create mode only — edit mode initializes after load)
   React.useEffect(() => {
-    if (historyIndex === -1) {
+    if (historyIndex === -1 && !isEditMode) {
       setHistory([{ formData: JSON.parse(JSON.stringify(formData)), sections: JSON.parse(JSON.stringify(sections)) }]);
       setHistoryIndex(0);
     }
@@ -290,6 +334,59 @@ export const EventEditor: React.FC = () => {
       window.removeEventListener('flow-ai-auto-create', handleAutoCreate);
     };
   }, [selectedVenue]);
+
+  const [publishing, setPublishing] = useState(false);
+  const [publishedId, setPublishedId] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  const handlePublish = async () => {
+    if (!selectedVenue?.id || !formData.title.trim()) return;
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      const payload = {
+        title:       formData.title,
+        description: formData.description || undefined,
+        category:    formData.category || undefined,
+        status:      'published' as const,
+        visibility:  'public' as const,
+        date:        formData.date || undefined,
+        startTime:   formData.startTime || undefined,
+        endTime:     formData.endTime || undefined,
+      };
+
+      if (isEditMode && eventId) {
+        // ── Edit mode: update existing event ──────────────
+        const existing = await eventService.getById(eventId);
+        const updated = await eventService.update(eventId, payload);
+        await auditService.write({
+          venueId:    selectedVenue.id,
+          entityType: 'event',
+          entityId:   updated.id,
+          action:     'update',
+          beforeJson: existing ? { title: existing.title, status: existing.status } : undefined,
+          afterJson:  { title: updated.title, status: updated.status },
+        });
+        setPublishedId(updated.id);
+      } else {
+        // ── Create mode: new event ─────────────────────────
+        const created = await eventService.create({ venueId: selectedVenue.id, ...payload });
+        await auditService.write({
+          venueId:    selectedVenue.id,
+          entityType: 'event',
+          entityId:   created.id,
+          action:     'publish',
+          afterJson:  { title: created.title, status: created.status },
+        });
+        setPublishedId(created.id);
+      }
+    } catch (err) {
+      console.error('[EventEditor] save failed', err);
+      setPublishError('Save failed — check console for details.');
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const handleSaveTemplate = () => {
     if (!templateName.trim()) return;
@@ -1028,22 +1125,48 @@ export const EventEditor: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <button 
-              onClick={() => navigate('/dashboard')}
+            {isEditMode && formData.title && (
+              <span className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary/10 border border-secondary/20 text-[10px] font-bold text-secondary uppercase tracking-widest">
+                Editing: {formData.title}
+              </span>
+            )}
+            {publishError && (
+              <span className="text-[10px] text-red-400 font-bold">{publishError}</span>
+            )}
+            <button
+              onClick={() => navigate('/agenda')}
               className="px-4 py-2 text-xs font-bold text-text-muted hover:text-text-main transition-colors"
             >
               Discard
             </button>
-            <button 
+            <button
               onClick={() => setShowSaveModal(true)}
-              className="px-6 py-2 bg-primary text-white text-xs font-bold rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 transition-all active:scale-95"
+              className="px-6 py-2 border border-surface-accent text-xs font-bold text-text-muted rounded-xl hover:bg-surface-soft transition-all active:scale-95"
             >
-              Save
+              Save Draft
+            </button>
+            <button
+              onClick={handlePublish}
+              disabled={publishing || !formData.title.trim() || loadingEvent}
+              className="px-6 py-2 bg-primary text-white text-xs font-bold rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 transition-all active:scale-95 disabled:opacity-40 flex items-center gap-2"
+            >
+              {publishing ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+              {publishedId
+                ? (isEditMode ? '✓ Saved' : '✓ Published')
+                : publishing
+                  ? (isEditMode ? 'Saving…' : 'Publishing…')
+                  : (isEditMode ? 'Save Changes' : 'Publish')
+              }
             </button>
           </div>
         </header>
 
         <div className="flex-1 overflow-hidden p-8 flex justify-center">
+          {loadingEvent ? (
+            <div className="flex-1 flex items-center justify-center">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : (
           <div className={cn(
             "bg-surface shadow-2xl transition-all duration-500 overflow-y-auto custom-scrollbar",
             viewMode === 'desktop' ? "w-full max-w-5xl rounded-t-2xl" : "w-[375px] rounded-[3rem] border-[8px] border-black"
@@ -1059,6 +1182,7 @@ export const EventEditor: React.FC = () => {
               </motion.div>
             </AnimatePresence>
           </div>
+          )}
         </div>
 
         {/* Section Picker Overlay */}

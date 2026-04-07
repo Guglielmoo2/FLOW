@@ -101,6 +101,36 @@ Template in `.env.local.example` (root e `apps/flow-manager/`)
 7. **EventEditor save** → `eventService.create/update` + audit
 8. **Analytics/Dashboard** → `analyticsService.getLatest()`
 
+## Ambiente di sviluppo
+
+| Tool | Versione |
+|---|---|
+| Node.js | v25.8.2 |
+| npm | 11.11.1 |
+| Supabase CLI | 2.84.2 |
+
+### Dipendenze chiave (flow-manager)
+
+| Pacchetto | Versione |
+|---|---|
+| react | ^19.0.0 |
+| react-router-dom | ^7.13.2 |
+| @supabase/supabase-js | ^2.101.1 |
+| tailwindcss | ^4.1.14 |
+| vite | ^6.2.0 |
+| typescript | ~5.8.2 |
+| motion | ^12.23.24 |
+| recharts | ^3.8.1 |
+| @google/genai | ^1.29.0 |
+| lucide-react | ^0.546.0 |
+| date-fns | ^4.1.0 |
+
+### Supabase progetto
+
+- **URL**: `https://ijbjxsrivdnfodqlzhsf.supabase.co`
+- Anon key e service role key in `.env.local` (non committare)
+- Per dev locale: `supabase start` → usa le credenziali stampate a terminale
+
 ## Documentazione
 
 - `AUDIT.md` — audit completo del layer DB creato

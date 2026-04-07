@@ -1,18 +1,18 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Map, 
-  Calendar, 
-  Settings, 
-  Users, 
+import {
+  LayoutDashboard,
+  Calendar,
+  Settings,
+  Users,
   User,
-  BarChart3, 
+  BarChart3,
   PlusCircle,
   Building2,
   LogOut
 } from 'lucide-react';
 import { useVenue } from '../context/VenueContext';
+import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
 import { useNavigate } from 'react-router-dom';
 
@@ -35,12 +35,19 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ width, setWidth, isCollapsed, setIsCollapsed }) => {
   const { selectedVenue, setSelectedVenue } = useVenue();
+  const { signOut, user } = useAuth();
   const navigate = useNavigate();
   const isResizing = React.useRef(false);
 
   const handleSwitchVenue = () => {
     setSelectedVenue(null);
     navigate('/');
+  };
+
+  const handleSignOut = async () => {
+    setSelectedVenue(null);
+    await signOut();
+    navigate('/login');
   };
 
   const startResizing = React.useCallback((e: React.MouseEvent) => {
@@ -147,14 +154,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, setWidth, isCollapsed, 
         <div className="p-3 rounded-xl bg-surface-soft border border-surface-accent mb-3 overflow-hidden">
           <div className="flex items-center gap-2 mb-2">
             <div className="w-7 h-7 rounded-full bg-gradient-to-r from-primary/20 to-secondary/20 border border-surface-accent flex items-center justify-center shrink-0">
-              <span className="text-[10px] font-bold text-primary">GS</span>
+              <span className="text-[10px] font-bold text-primary">
+                {user?.email?.[0]?.toUpperCase() ?? '?'}
+              </span>
             </div>
             <div className="flex-1 overflow-hidden">
-              <p className="text-xs font-semibold text-text-main truncate leading-none">Guglielmo S.</p>
-              <p className="text-[10px] text-text-muted truncate mt-0.5">Admin</p>
+              <p className="text-xs font-semibold text-text-main truncate leading-none">{user?.email ?? '—'}</p>
             </div>
           </div>
-          <button className="w-full flex items-center justify-center gap-2 py-1.5 rounded-lg text-[10px] font-bold text-text-muted hover:text-text-main hover:bg-surface-accent transition-colors uppercase tracking-widest">
+          <button
+            onClick={handleSignOut}
+            className="w-full flex items-center justify-center gap-2 py-1.5 rounded-lg text-[10px] font-bold text-text-muted hover:text-text-main hover:bg-surface-accent transition-colors uppercase tracking-widest"
+          >
             <LogOut className="w-3 h-3" />
             Sign Out
           </button>

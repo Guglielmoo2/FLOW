@@ -62,12 +62,31 @@ export const ticketService = {
   },
 
   /** Increment quantity sold (e.g. after a booking is confirmed) */
-  async incrementSold(id: string, quantity = 1): Promise<void> {
-    const { error } = await supabase.rpc('increment_tickets_sold', {
+  async incrementSold(id: string, quantity = 1): Promise<{
+    success: boolean;
+    ticketTierId: string;
+    quantitySold: number;
+    quantityTotal: number;
+    remaining: number;
+    salesStatus: string;
+    errorCode: string | null;
+  }> {
+    const { data, error } = await supabase.rpc('increment_tickets_sold', {
       p_tier_id: id,
       p_quantity: quantity,
     });
     if (error) throw error;
+    // RPC with OUT params returns a single object (snake_case keys)
+    const r = data as Record<string, unknown>;
+    return {
+      success:       Boolean(r.success),
+      ticketTierId:  String(r.ticket_tier_id),
+      quantitySold:  Number(r.quantity_sold),
+      quantityTotal: Number(r.quantity_total),
+      remaining:     Number(r.remaining),
+      salesStatus:   String(r.sales_status),
+      errorCode:     r.error_code != null ? String(r.error_code) : null,
+    };
   },
 
   /** Delete a ticket tier */

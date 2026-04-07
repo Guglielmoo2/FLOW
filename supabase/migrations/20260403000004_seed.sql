@@ -1,42 +1,15 @@
 -- =============================================================
 -- FLOW — Seed Data
 -- Migration: 20260403000004
--- Description: Development seed — 2 venues, 3 users, events,
---              tables, staff, template with sections
+-- Description: Development seed — 2 venues, events, tables,
+--              staff, template with sections.
 --
--- NOTE: Auth users must be created via Supabase dashboard or
---       `supabase auth admin create-user` before running this seed.
---       Replace the UUIDs below with real auth.users IDs after creation.
---       These UUIDs are placeholders for local development.
+-- NOTE: Users and memberships are NOT seeded here.
+--       public.users has a FK → auth.users, so users must be
+--       created via Supabase Auth (dashboard or CLI) first.
+--       The handle_new_user() trigger then auto-creates the
+--       public.users row. Memberships are assigned after.
 -- =============================================================
-
--- ------------------------------------
--- USERS (profile rows — auth entries must exist first)
--- ------------------------------------
-
-insert into public.users (id, email, name, avatar_url, global_role) values
-  (
-    '00000000-0000-0000-0000-000000000001',
-    'alice@flow.app',
-    'Alice Rossi',
-    'https://i.pravatar.cc/150?u=alice',
-    'super_admin'
-  ),
-  (
-    '00000000-0000-0000-0000-000000000002',
-    'bob@flow.app',
-    'Bob Ferraro',
-    'https://i.pravatar.cc/150?u=bob',
-    null
-  ),
-  (
-    '00000000-0000-0000-0000-000000000003',
-    'carol@flow.app',
-    'Carol Esposito',
-    'https://i.pravatar.cc/150?u=carol',
-    null
-  )
-on conflict (id) do nothing;
 
 -- ------------------------------------
 -- VENUES
@@ -64,20 +37,6 @@ insert into public.venues (id, name, slug, image_url, description, timezone, sta
 on conflict (id) do nothing;
 
 -- ------------------------------------
--- VENUE MEMBERSHIPS
--- ------------------------------------
-
-insert into public.venue_memberships (user_id, venue_id, role, status) values
-  -- Alice: venue_admin for both
-  ('00000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'venue_admin', 'active'),
-  ('00000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000002', 'venue_admin', 'active'),
-  -- Bob: manager at Opus Club only
-  ('00000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'manager', 'active'),
-  -- Carol: editor at Skyline Terrace only
-  ('00000000-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000002', 'editor', 'active')
-on conflict (user_id, venue_id) do nothing;
-
--- ------------------------------------
 -- EVENTS (Opus Club)
 -- ------------------------------------
 
@@ -94,7 +53,7 @@ insert into public.events (id, venue_id, title, description, category, status, v
     '23:00',
     '05:00',
     'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=800',
-    '00000000-0000-0000-0000-000000000002'
+    null
   ),
   (
     'bbbbbbbb-0000-0000-0000-000000000002',
@@ -108,7 +67,7 @@ insert into public.events (id, venue_id, title, description, category, status, v
     '21:00',
     '03:00',
     'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=800',
-    '00000000-0000-0000-0000-000000000001'
+    null
   )
 on conflict (id) do nothing;
 
@@ -126,7 +85,7 @@ insert into public.events (id, venue_id, title, description, category, status, v
     '19:00',
     '00:00',
     'https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?w=800',
-    '00000000-0000-0000-0000-000000000003'
+    null
   )
 on conflict (id) do nothing;
 
@@ -149,30 +108,31 @@ on conflict do nothing;
 -- ------------------------------------
 
 insert into public.event_tables (venue_id, event_id, table_number, table_type, capacity, min_spend, price, status, pos_x, pos_y) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T1',  'vip',      6,  500.00, 150.00, 'reserved',  100, 150),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T2',  'standard', 4,  200.00,  80.00, 'available', 220, 150),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T3',  'standard', 4,  200.00,  80.00, 'occupied',  340, 150),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T4',  'booth',    8,  800.00, 200.00, 'available', 460, 150),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T5',  'vip',      6,  500.00, 150.00, 'available', 100, 280),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T6',  'standard', 4,  200.00,  80.00, 'cleaning',  220, 280),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T7',  'standard', 4,  200.00,  80.00, 'occupied',  340, 280),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T8',  'booth',    8,  800.00, 200.00, 'reserved',  460, 280),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T9',  'vip',      6,  500.00, 150.00, 'available', 280, 380)
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T1', 'vip',      6, 500.00, 150.00, 'reserved',  100, 150),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T2', 'standard', 4, 200.00,  80.00, 'available', 220, 150),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T3', 'standard', 4, 200.00,  80.00, 'occupied',  340, 150),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T4', 'booth',    8, 800.00, 200.00, 'available', 460, 150),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T5', 'vip',      6, 500.00, 150.00, 'available', 100, 280),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T6', 'standard', 4, 200.00,  80.00, 'cleaning',  220, 280),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T7', 'standard', 4, 200.00,  80.00, 'occupied',  340, 280),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T8', 'booth',    8, 800.00, 200.00, 'reserved',  460, 280),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'T9', 'vip',      6, 500.00, 150.00, 'available', 280, 380)
 on conflict do nothing;
 
 -- ------------------------------------
--- STAFF MEMBERS (Opus Club)
+-- STAFF MEMBERS
 -- ------------------------------------
 
 insert into public.staff_members (venue_id, name, role_title, status, member_type, image_url) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Marco Bellini',   'PR Manager',     'active', 'internal',  'https://i.pravatar.cc/150?u=marco'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Sofia Mancini',   'PR Executive',   'active', 'internal',  'https://i.pravatar.cc/150?u=sofia'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Luca Ricci',      'PR Executive',   'active', 'freelance', 'https://i.pravatar.cc/150?u=luca'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Elena Conti',     'Floor Manager',  'active', 'internal',  'https://i.pravatar.cc/150?u=elena'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Davide Romano',   'PR Executive',   'active', 'freelance', 'https://i.pravatar.cc/150?u=davide'),
+  -- Opus Club
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Marco Bellini',  'PR Manager',    'active', 'internal',  'https://i.pravatar.cc/150?u=marco'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Sofia Mancini',  'PR Executive',  'active', 'internal',  'https://i.pravatar.cc/150?u=sofia'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Luca Ricci',     'PR Executive',  'active', 'freelance', 'https://i.pravatar.cc/150?u=luca'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Elena Conti',    'Floor Manager', 'active', 'internal',  'https://i.pravatar.cc/150?u=elena'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Davide Romano',  'PR Executive',  'active', 'freelance', 'https://i.pravatar.cc/150?u=davide'),
   -- Skyline Terrace
-  ('aaaaaaaa-0000-0000-0000-000000000002', 'Giulia Ferrari',  'Event Manager',  'active', 'internal',  'https://i.pravatar.cc/150?u=giulia'),
-  ('aaaaaaaa-0000-0000-0000-000000000002', 'Andrea Marino',   'Bar Manager',    'active', 'internal',  'https://i.pravatar.cc/150?u=andrea')
+  ('aaaaaaaa-0000-0000-0000-000000000002', 'Giulia Ferrari', 'Event Manager', 'active', 'internal',  'https://i.pravatar.cc/150?u=giulia'),
+  ('aaaaaaaa-0000-0000-0000-000000000002', 'Andrea Marino',  'Bar Manager',   'active', 'internal',  'https://i.pravatar.cc/150?u=andrea')
 on conflict do nothing;
 
 -- ------------------------------------
@@ -186,18 +146,17 @@ insert into public.event_templates (id, venue_id, name, description, form_data_j
     'Standard Club Night',
     'Default template for club nights at Opus. Includes all standard sections.',
     '{"defaultCategory": "Electronic", "defaultVisibility": "public", "defaultStartTime": "23:00"}',
-    '00000000-0000-0000-0000-000000000001'
+    null
   )
 on conflict (id) do nothing;
 
--- Template sections
 insert into public.template_sections (template_id, venue_id, section_key, label, type, sort_order, config_json) values
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'hero_banner',  'Hero Banner',     'banner',      1, '{"aspectRatio": "16:9", "required": true}'),
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'lineup',       'Artist Lineup',   'collection',  2, '{"itemType": "artist", "maxItems": 10}'),
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'description',  'Event Details',   'text',        3, '{"richText": true, "maxLength": 2000}'),
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'tickets',      'Ticket Tiers',    'collection',  4, '{"itemType": "ticket", "required": true}'),
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'tables',       'Table Layout',    'layout',      5, '{"showFloorPlan": true}'),
-  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'staff',        'Staff on Duty',   'collection',  6, '{"itemType": "staff"}')
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'hero_banner', 'Hero Banner',   'banner',     1, '{"aspectRatio": "16:9", "required": true}'),
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'lineup',      'Artist Lineup', 'collection', 2, '{"itemType": "artist", "maxItems": 10}'),
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'description', 'Event Details', 'text',       3, '{"richText": true, "maxLength": 2000}'),
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'tickets',     'Ticket Tiers',  'collection', 4, '{"itemType": "ticket", "required": true}'),
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'tables',      'Table Layout',  'layout',     5, '{"showFloorPlan": true}'),
+  ('cccccccc-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'staff',       'Staff on Duty', 'collection', 6, '{"itemType": "staff"}')
 on conflict do nothing;
 
 -- ------------------------------------
