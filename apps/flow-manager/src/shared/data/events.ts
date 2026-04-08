@@ -46,11 +46,13 @@ export const eventService = {
   /**
    * List published + public events — for FLOW customer app.
    * No auth required; RLS allows anonymous reads for published+public events.
+   * Joins venues(name) so the venue name is available without a second query
+   * (migration 013 adds the required public-read policy on venues).
    */
   async listPublic(opts: ListPublicEventsOptions = {}): Promise<Event[]> {
     let query = supabase
       .from(TABLE)
-      .select('*')
+      .select('*, venues(name)')
       .eq('status', 'published')
       .eq('visibility', 'public')
       .order('date', { ascending: true });
@@ -61,7 +63,16 @@ export const eventService = {
 
     const { data, error } = await query;
     if (error) throw error;
-    return toCamelArray<Event>(data ?? []);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (data ?? []).map((row: any) => {
+      const { venues, ...rest } = row;
+      const event = toCamel<Event>(rest);
+      if (venues && typeof venues === 'object' && 'name' in venues) {
+        event.venueName = (venues as { name: string }).name;
+      }
+      return event;
+    });
   },
 
   /** Create a new event */

@@ -154,6 +154,7 @@ export interface UpdateTableInput {
   posX?: number;
   posY?: number;
   eventId?: string | null;
+  reservedBottles?: string[];
 }
 
 export interface ListTablesOptions extends ListOptions {
@@ -186,6 +187,9 @@ export interface UpdateStaffInput {
   imageUrl?: string;
   phone?: string;
   email?: string;
+  shiftStart?: string | null;
+  shiftEnd?: string | null;
+  performance?: number;
 }
 
 export interface ListStaffOptions extends ListOptions {
@@ -230,6 +234,7 @@ export interface CreateBookingInput {
   eventId?: string;
   userId?: string;
   bookingType: BookingType;
+  status?: BookingStatus;
   totalAmount: number;
   currency?: string;
   guestName?: string;

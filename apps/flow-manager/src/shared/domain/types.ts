@@ -107,6 +107,8 @@ export interface Event {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Populated only by eventService.listPublic() via venues join. Not a DB column. */
+  venueName?: string;
 }
 
 export interface TicketTier {
@@ -136,6 +138,7 @@ export interface EventTable {
   status: TableStatus;
   posX: number | null;
   posY: number | null;
+  reservedBottles: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -150,6 +153,9 @@ export interface StaffMember {
   imageUrl: string | null;
   phone: string | null;
   email: string | null;
+  shiftStart: string | null;  // TIME as string e.g. '22:00:00'
+  shiftEnd: string | null;
+  performance: number;        // 0–100
   createdAt: string;
   updatedAt: string;
 }

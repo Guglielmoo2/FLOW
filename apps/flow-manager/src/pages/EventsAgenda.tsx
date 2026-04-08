@@ -24,7 +24,8 @@ import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterv
 import { useVenue } from '../context/VenueContext';
 import { eventService } from '../shared/data/events';
 import { calendarNotesService } from '../shared/data/calendarNotes';
-import type { Event as DbEvent } from '../shared/domain/types';
+import { ticketService } from '../shared/data/tickets';
+import type { Event as DbEvent, TicketTier } from '../shared/domain/types';
 
 function toUiEvent(e: DbEvent, venueName: string): Event {
   const statusMap: Record<string, Event['status']> = {
@@ -52,18 +53,40 @@ export const EventsAgenda: React.FC = () => {
   const [view, setView] = useState<'month' | 'week'>('month');
   const [events, setEvents] = useState<Event[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
+  // Map: eventId → TicketTier[] (for min price + featured ticket count)
+  const [tiersByEvent, setTiersByEvent] = useState<Record<string, TicketTier[]>>({});
 
   useEffect(() => {
     if (!selectedVenue?.id) return;
     setLoadingEvents(true);
-    eventService
-      .listByVenue({ venueId: selectedVenue.id })
-      .then((data) => setEvents(data.map((e) => toUiEvent(e, selectedVenue.name))))
+    Promise.all([
+      eventService.listByVenue({ venueId: selectedVenue.id }),
+      ticketService.listByVenue(selectedVenue.id),
+    ])
+      .then(([evData, tiers]) => {
+        setEvents(evData.map((e) => toUiEvent(e, selectedVenue.name)));
+        const map: Record<string, TicketTier[]> = {};
+        tiers.forEach((t) => {
+          if (!map[t.eventId]) map[t.eventId] = [];
+          map[t.eventId].push(t);
+        });
+        setTiersByEvent(map);
+      })
       .catch(console.error)
       .finally(() => setLoadingEvents(false));
   }, [selectedVenue?.id]);
 
   const filteredEvents = events;
+
+  // Featured event: first upcoming event by date
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const featuredEvent = filteredEvents.find(
+    (e) => e.status === 'upcoming' && e.date >= today
+  ) ?? filteredEvents.find((e) => e.status === 'upcoming') ?? null;
+
+  const featuredTiers = featuredEvent ? (tiersByEvent[featuredEvent.id] ?? []) : [];
+  const featuredSold = featuredTiers.reduce((s, t) => s + t.quantitySold, 0);
+  const featuredCapacity = featuredTiers.reduce((s, t) => s + t.quantityTotal, 0);
 
   // Day selection
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
@@ -299,7 +322,12 @@ export const EventsAgenda: React.FC = () => {
                     <div className="mt-6 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Ticket className="w-4 h-4 text-secondary" />
-                        <span className="text-xs font-bold text-text-main">Starting at $45</span>
+                        {(() => {
+                          const tiers = tiersByEvent[event.id] ?? [];
+                          if (tiers.length === 0) return <span className="text-xs font-bold text-text-muted">No tickets</span>;
+                          const min = tiers.reduce((m, t) => Math.min(m, Number(t.price)), Infinity);
+                          return <span className="text-xs font-bold text-text-main">Starting at €{min}</span>;
+                        })()}
                       </div>
                       <button className="p-2 rounded-lg bg-surface-soft hover:bg-surface-accent text-text-muted transition-colors">
                         <MoreVertical className="w-4 h-4" />
@@ -444,23 +472,49 @@ export const EventsAgenda: React.FC = () => {
                         <Star className="w-5 h-5 fill-secondary" />
                         <span className="text-xs font-bold uppercase tracking-widest">Featured Event</span>
                       </div>
-                      <h3 className="text-2xl font-bold text-text-main mb-2">Midnight Masquerade</h3>
-                      <p className="text-sm text-text-muted mb-6">The most anticipated event of the season. Exclusive VIP tables available.</p>
-                      <div className="p-4 rounded-xl bg-surface-soft border border-surface-accent mb-6">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs text-text-muted">Tickets Sold</span>
-                          <span className="text-xs font-bold text-text-main">842 / 1000</span>
+                      {featuredEvent ? (
+                        <>
+                          <h3 className="text-2xl font-bold text-text-main mb-2">{featuredEvent.title}</h3>
+                          {featuredEvent.date && (
+                            <p className="text-sm text-text-muted mb-4">
+                              {format(new Date(featuredEvent.date), 'EEEE, MMM do')}
+                              {featuredEvent.time ? ` · ${featuredEvent.time}` : ''}
+                            </p>
+                          )}
+                          {featuredCapacity > 0 && (
+                            <div className="p-4 rounded-xl bg-surface-soft border border-surface-accent mb-6">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs text-text-muted">Tickets Sold</span>
+                                <span className="text-xs font-bold text-text-main">
+                                  {featuredSold} / {featuredCapacity}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-surface-accent rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-secondary transition-all duration-700"
+                                  style={{ width: `${Math.round((featuredSold / featuredCapacity) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <button
+                            onClick={() => navigate(`/event-editor?eventId=${featuredEvent.id}`)}
+                            className="w-full btn-primary"
+                          >
+                            Manage Event
+                          </button>
+                        </>
+                      ) : (
+                        <div className="text-center py-4">
+                          <p className="text-sm text-text-muted mb-4">No upcoming events</p>
+                          <button
+                            onClick={() => navigate('/event-editor')}
+                            className="w-full btn-primary"
+                          >
+                            Create Event
+                          </button>
                         </div>
-                        <div className="w-full h-1.5 bg-surface-accent rounded-full overflow-hidden">
-                          <div className="h-full bg-secondary w-[84%]"></div>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => navigate('/event-editor')}
-                        className="w-full btn-primary"
-                      >
-                        Manage Event
-                      </button>
+                      )}
                     </div>
                   </div>
 

@@ -20,7 +20,9 @@ import { cn } from '../lib/utils';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { useVenue } from '../context/VenueContext';
 import { tableService } from '../shared/data/tables';
-import type { EventTable as DbTable } from '../shared/domain/types';
+import { auditService } from '../shared/data/audit';
+import { format } from 'date-fns';
+import type { EventTable as DbTable, AuditLog } from '../shared/domain/types';
 
 function toUiTable(t: DbTable): Table {
   return {
@@ -31,6 +33,7 @@ function toUiTable(t: DbTable): Table {
     x: t.posX ?? 100,
     y: t.posY ?? 100,
     type: t.tableType,
+    reservedBottles: t.reservedBottles ?? [],
   };
 }
 
@@ -41,12 +44,63 @@ export const Operations: React.FC = () => {
   const [zoom, setZoom] = useState(1);
   const [sidebarWidth, setSidebarWidth] = useState(384);
   const [isResizing, setIsResizing] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [bottleInput, setBottleInput] = useState('');
+  const [savingBottles, setSavingBottles] = useState(false);
+
+  // Update both the flat tables list and the selectedTable reference
+  const applyBottleUpdate = (tableId: string, bottles: string[]) => {
+    setTables((prev) =>
+      prev.map((t) => t.id === tableId ? { ...t, reservedBottles: bottles } : t)
+    );
+    setSelectedTable((prev) =>
+      prev?.id === tableId ? { ...prev, reservedBottles: bottles } : prev
+    );
+  };
+
+  const handleAddBottle = async () => {
+    const name = bottleInput.trim();
+    if (!name || !selectedTable) return;
+    const next = [...(selectedTable.reservedBottles ?? []), name];
+    applyBottleUpdate(selectedTable.id, next);
+    setBottleInput('');
+    setSavingBottles(true);
+    try {
+      await tableService.update(selectedTable.id, { reservedBottles: next });
+    } catch (err) {
+      console.error('[Operations] bottle add failed', err);
+      // revert
+      applyBottleUpdate(selectedTable.id, selectedTable.reservedBottles ?? []);
+    } finally {
+      setSavingBottles(false);
+    }
+  };
+
+  const handleRemoveBottle = async (idx: number) => {
+    if (!selectedTable) return;
+    const prev = selectedTable.reservedBottles ?? [];
+    const next = prev.filter((_, i) => i !== idx);
+    applyBottleUpdate(selectedTable.id, next);
+    setSavingBottles(true);
+    try {
+      await tableService.update(selectedTable.id, { reservedBottles: next });
+    } catch (err) {
+      console.error('[Operations] bottle remove failed', err);
+      applyBottleUpdate(selectedTable.id, prev);
+    } finally {
+      setSavingBottles(false);
+    }
+  };
 
   useEffect(() => {
     if (!selectedVenue?.id) return;
     tableService
       .listByVenue({ venueId: selectedVenue.id })
       .then((data) => setTables(data.map(toUiTable)))
+      .catch(console.error);
+    auditService
+      .listByVenue(selectedVenue.id, { limit: 8 })
+      .then(setAuditLogs)
       .catch(console.error);
   }, [selectedVenue?.id]);
 
@@ -305,48 +359,92 @@ export const Operations: React.FC = () => {
                     </div>
                   </div>
 
-                  {(selectedTable.totalSpend !== undefined || selectedTable.reservedBottles) && (
-                    <div className="space-y-4">
-                      <h5 className="text-xs font-bold text-text-muted uppercase tracking-widest">Financials & Pre-orders</h5>
-                      <div className="grid grid-cols-1 gap-3">
-                        {selectedTable.totalSpend !== undefined && (
-                          <div className="p-4 rounded-2xl bg-surface-soft border border-surface-accent">
-                            <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mb-1">Spesa Totale</p>
-                            <p className="text-xl font-bold text-primary">${selectedTable.totalSpend.toLocaleString()}</p>
-                          </div>
-                        )}
-                        {selectedTable.reservedBottles && selectedTable.reservedBottles.length > 0 && (
-                          <div className="p-4 rounded-2xl bg-surface-soft border border-surface-accent">
-                            <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mb-2">Bottiglie Prenotate</p>
-                            <div className="flex flex-wrap gap-2">
-                              {selectedTable.reservedBottles.map((bottle, idx) => (
-                                <span key={idx} className="px-2 py-1 rounded-lg bg-secondary/10 border border-secondary/20 text-[10px] font-bold text-secondary">
-                                  {bottle}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                  {/* Reserved Bottles */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h5 className="text-xs font-bold text-text-muted uppercase tracking-widest">
+                        Bottiglie Prenotate
+                      </h5>
+                      {savingBottles && (
+                        <span className="text-[10px] text-text-muted/60 italic">saving…</span>
+                      )}
                     </div>
-                  )}
+
+                    {/* Existing bottles */}
+                    {(selectedTable.reservedBottles ?? []).length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {(selectedTable.reservedBottles ?? []).map((bottle, idx) => (
+                          <span
+                            key={idx}
+                            className="flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-lg bg-secondary/10 border border-secondary/20 text-[10px] font-bold text-secondary"
+                          >
+                            {bottle}
+                            <button
+                              onClick={() => handleRemoveBottle(idx)}
+                              className="w-4 h-4 rounded-full hover:bg-secondary/20 flex items-center justify-center transition-colors"
+                              title="Rimuovi"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-text-muted/60 italic">Nessuna bottiglia prenotata</p>
+                    )}
+
+                    {/* Add bottle input */}
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={bottleInput}
+                        onChange={(e) => setBottleInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleAddBottle(); }}
+                        placeholder="Es. Dom Perignon…"
+                        className="flex-1 bg-surface-soft border border-surface-accent rounded-lg px-3 py-2 text-xs text-text-main placeholder:text-text-muted/50 focus:outline-none focus:border-secondary/50 transition-colors"
+                      />
+                      <button
+                        onClick={handleAddBottle}
+                        disabled={!bottleInput.trim() || savingBottles}
+                        className="px-3 py-2 rounded-lg bg-secondary/20 border border-secondary/30 text-secondary text-xs font-bold hover:bg-secondary/30 transition-all disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="space-y-4">
                     <h5 className="text-xs font-bold text-text-muted uppercase tracking-widest">Recent Activity</h5>
-                    {[
-                      { icon: CheckCircle2, text: 'Bottle service delivered', time: '22:15', color: 'text-green-400' },
-                      { icon: AlertCircle, text: 'Requested assistance', time: '22:08', color: 'text-primary' },
-                      { icon: Clock, text: 'Table seated', time: '21:15', color: 'text-text-muted' },
-                    ].map((item, i) => (
-                      <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-surface-soft border border-surface-accent">
-                        <item.icon className={cn("w-4 h-4", item.color)} />
-                        <div className="flex-1">
-                          <p className="text-xs font-bold text-text-main">{item.text}</p>
-                          <p className="text-[10px] text-text-muted">{item.time}</p>
+                    {auditLogs.length === 0 ? (
+                      <p className="text-[11px] text-text-muted/60 italic">No recent activity</p>
+                    ) : auditLogs.map((log) => {
+                      const actionLabels: Record<string, string> = {
+                        create: 'Created', update: 'Updated', delete: 'Deleted',
+                        publish: 'Published', archive: 'Archived', cancel: 'Cancelled',
+                        login: 'Login', logout: 'Logout',
+                      };
+                      const iconMap: Record<string, { icon: React.FC<{ className?: string }>, color: string }> = {
+                        publish: { icon: TrendingUp, color: 'text-green-400' },
+                        create:  { icon: CheckCircle2, color: 'text-primary' },
+                        delete:  { icon: AlertCircle, color: 'text-red-400' },
+                        cancel:  { icon: AlertCircle, color: 'text-red-400' },
+                      };
+                      const { icon: Icon, color } = iconMap[log.action] ?? { icon: Clock, color: 'text-text-muted' };
+                      return (
+                        <div key={log.id} className="flex items-center gap-3 p-3 rounded-xl bg-surface-soft border border-surface-accent">
+                          <Icon className={cn("w-4 h-4", color)} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-bold text-text-main truncate">
+                              {actionLabels[log.action] ?? log.action} {log.entityType}
+                            </p>
+                            <p className="text-[10px] text-text-muted">
+                              {format(new Date(log.createdAt), 'dd MMM · HH:mm')}
+                            </p>
+                          </div>
+                          <ChevronRight className="w-3 h-3 text-text-muted/50 flex-shrink-0" />
                         </div>
-                        <ChevronRight className="w-3 h-3 text-text-muted/50" />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <button className="w-full btn-primary mt-4">

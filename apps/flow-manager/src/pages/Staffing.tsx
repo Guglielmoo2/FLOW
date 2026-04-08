@@ -37,14 +37,16 @@ function toUiStaff(s: DbStaff, venueName: string): StaffMember {
     active: 'on-duty',
     inactive: 'off-duty',
   };
+  // TIME columns come back as 'HH:MM:SS' — trim to 'HH:MM'
+  const trimTime = (t: string | null) => t ? t.slice(0, 5) : '';
   return {
     id: s.id,
     name: s.name,
     role: isPR ? 'PR' : 'Manager',
     status: statusMap[s.status] ?? 'off-duty',
-    performance: 0,
-    shiftStart: '',
-    shiftEnd: '',
+    performance: s.performance ?? 0,
+    shiftStart: trimTime(s.shiftStart),
+    shiftEnd: trimTime(s.shiftEnd),
     avatar: s.imageUrl ?? '',
     venue: venueName,
     commissionRate: isPR ? 0.20 : undefined,

@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { eventService } from '@shared/data/events';
 import { ticketService } from '@shared/data/tickets';
 import { venueService } from '@shared/data/venues';
+import { bookingService } from '@shared/data/bookings';
 import type { Event, TicketTier, Venue } from '@shared/domain/types';
 import { cn } from '../lib/utils';
 
@@ -67,6 +68,18 @@ export const EventDetail: React.FC = () => {
           ...prev,
           [tier.id]: { state: 'success', message: `Prenotato! Rimangono ${result.remaining} posti.` },
         }));
+        // Write booking record (non-fatal — UI already shows success)
+        if (event) {
+          bookingService.create({
+            venueId: event.venueId,
+            eventId: event.id,
+            userId: user!.id,
+            bookingType: 'ticket',
+            status: 'confirmed',
+            totalAmount: Number(tier.price),
+            currency: tier.currency,
+          }).catch(console.error);
+        }
         // Refresh tiers to show updated availability
         const updatedTiers = await ticketService.listByEvent(eventId!);
         setTiers(updatedTiers);

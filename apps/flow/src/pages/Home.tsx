@@ -4,30 +4,20 @@ import { motion } from 'motion/react';
 import { Header } from '../components/Header';
 import { EventCard } from '../components/EventCard';
 import { eventService } from '@shared/data/events';
-import { venueService } from '@shared/data/venues';
-import type { Event, Venue } from '@shared/domain/types';
+import type { Event } from '@shared/domain/types';
 
 const CATEGORIES = ['Tutti', 'Techno', 'House', 'Commerciale', 'Esclusivo'];
 
 export const Home: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
-  const [venues, setVenues] = useState<Record<string, Venue>>({});
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('Tutti');
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      eventService.listPublic(),
-      venueService.list(),
-    ])
-      .then(([evs, vens]) => {
-        setEvents(evs);
-        const map: Record<string, Venue> = {};
-        vens.forEach((v) => { map[v.id] = v; });
-        setVenues(map);
-      })
+    eventService.listPublic()
+      .then(setEvents)
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
@@ -39,7 +29,7 @@ export const Home: React.FC = () => {
     const matchSearch =
       !search ||
       e.title.toLowerCase().includes(search.toLowerCase()) ||
-      (venues[e.venueId]?.name ?? '').toLowerCase().includes(search.toLowerCase());
+      (e.venueName ?? '').toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
 
@@ -127,7 +117,7 @@ export const Home: React.FC = () => {
               >
                 <EventCard
                   event={event}
-                  venueName={venues[event.venueId]?.name}
+                  venueName={event.venueName}
                 />
               </motion.div>
             ))}
