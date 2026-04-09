@@ -11,7 +11,10 @@ import {
   Clock,
   ChevronRight,
   X,
-  TrendingUp
+  TrendingUp,
+  Pencil,
+  LogIn,
+  LogOut
 } from 'lucide-react';
 import { TopBar } from '../components/TopBar';
 import { Table } from '../types';
@@ -34,7 +37,21 @@ function toUiTable(t: DbTable): Table {
     y: t.posY ?? 100,
     type: t.tableType,
     reservedBottles: t.reservedBottles ?? [],
+    guestName: t.guestName,
+    seatedAt: t.seatedAt,
   };
+}
+
+function formatSeatedAt(seatedAt: string | null | undefined): string {
+  if (!seatedAt) return '—';
+  const seated = new Date(seatedAt);
+  const now = new Date();
+  const diffMs = Math.max(0, now.getTime() - seated.getTime());
+  const hours = Math.floor(diffMs / (1000 * 60 * 60));
+  const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  const timeStr = format(seated, 'HH:mm');
+  if (hours > 0) return `${timeStr} (${hours}h ${mins}m)`;
+  return `${timeStr} (${mins}m)`;
 }
 
 export const Operations: React.FC = () => {
@@ -47,6 +64,68 @@ export const Operations: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [bottleInput, setBottleInput] = useState('');
   const [savingBottles, setSavingBottles] = useState(false);
+  const [editingGuestName, setEditingGuestName] = useState(false);
+  const [guestNameInput, setGuestNameInput] = useState('');
+  const [savingCheckin, setSavingCheckin] = useState(false);
+
+  // Generic patch for any table fields in both lists + selectedTable
+  const applyTablePatch = (tableId: string, patch: Partial<Table>) => {
+    setTables((prev) =>
+      prev.map((t) => t.id === tableId ? { ...t, ...patch } : t)
+    );
+    setSelectedTable((prev) =>
+      prev?.id === tableId ? { ...prev, ...patch } : prev
+    );
+  };
+
+  const handleSaveGuestName = async () => {
+    if (!selectedTable) return;
+    const name = guestNameInput.trim() || null;
+    const prev = selectedTable.guestName;
+    applyTablePatch(selectedTable.id, { guestName: name });
+    setEditingGuestName(false);
+    setSavingCheckin(true);
+    try {
+      await tableService.update(selectedTable.id, { guestName: name });
+    } catch (err) {
+      console.error('[Operations] guest name save failed', err);
+      applyTablePatch(selectedTable.id, { guestName: prev });
+    } finally {
+      setSavingCheckin(false);
+    }
+  };
+
+  const handleCheckIn = async () => {
+    if (!selectedTable) return;
+    const now = new Date().toISOString();
+    const prev = selectedTable.seatedAt;
+    applyTablePatch(selectedTable.id, { seatedAt: now, status: 'occupied' });
+    setSavingCheckin(true);
+    try {
+      await tableService.update(selectedTable.id, { seatedAt: now, status: 'occupied' });
+    } catch (err) {
+      console.error('[Operations] check-in failed', err);
+      applyTablePatch(selectedTable.id, { seatedAt: prev, status: selectedTable.status });
+    } finally {
+      setSavingCheckin(false);
+    }
+  };
+
+  const handleCheckOut = async () => {
+    if (!selectedTable) return;
+    const prevSeated = selectedTable.seatedAt;
+    const prevGuest = selectedTable.guestName;
+    applyTablePatch(selectedTable.id, { seatedAt: null, guestName: null, status: 'cleaning' });
+    setSavingCheckin(true);
+    try {
+      await tableService.update(selectedTable.id, { seatedAt: null, guestName: null, status: 'cleaning' });
+    } catch (err) {
+      console.error('[Operations] check-out failed', err);
+      applyTablePatch(selectedTable.id, { seatedAt: prevSeated, guestName: prevGuest, status: selectedTable.status });
+    } finally {
+      setSavingCheckin(false);
+    }
+  };
 
   // Update both the flat tables list and the selectedTable reference
   const applyBottleUpdate = (tableId: string, bottles: string[]) => {
@@ -338,23 +417,79 @@ export const Operations: React.FC = () => {
                           <p className="text-sm font-bold text-text-main capitalize">{selectedTable.status}</p>
                         </div>
                       </div>
-                      <button className="text-[10px] font-bold text-primary uppercase tracking-widest hover:underline">
-                        Change
-                      </button>
+                      {savingCheckin && (
+                        <span className="text-[10px] text-text-muted/60 italic">saving…</span>
+                      )}
                     </div>
-                    
+
                     <div className="space-y-3">
+                      {/* Guest Name — click to edit */}
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-text-muted">Guest Name</span>
-                        <span className="text-text-main font-bold">Mr. Anderson</span>
+                        {editingGuestName ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              autoFocus
+                              type="text"
+                              value={guestNameInput}
+                              onChange={(e) => setGuestNameInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveGuestName();
+                                if (e.key === 'Escape') setEditingGuestName(false);
+                              }}
+                              className="w-28 bg-surface-soft border border-surface-accent rounded px-2 py-0.5 text-xs text-text-main focus:outline-none focus:border-primary/50"
+                            />
+                            <button
+                              onClick={handleSaveGuestName}
+                              className="text-[10px] font-bold text-primary hover:underline"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setGuestNameInput(selectedTable.guestName ?? '');
+                              setEditingGuestName(true);
+                            }}
+                            className="flex items-center gap-1 group"
+                          >
+                            <span className="text-text-main font-bold">
+                              {selectedTable.guestName || <span className="text-text-muted/50 italic font-normal">—</span>}
+                            </span>
+                            <Pencil className="w-3 h-3 text-text-muted/40 group-hover:text-primary transition-colors" />
+                          </button>
+                        )}
                       </div>
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-text-muted">Party Size</span>
                         <span className="text-text-main font-bold">{selectedTable.capacity} Persons</span>
                       </div>
+                      {/* Seated At — check-in / check-out */}
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-text-muted">Seated At</span>
-                        <span className="text-text-main font-bold">21:15 (1h 24m)</span>
+                        {selectedTable.seatedAt ? (
+                          <div className="flex items-center gap-2">
+                            <span className="text-text-main font-bold">{formatSeatedAt(selectedTable.seatedAt)}</span>
+                            <button
+                              onClick={handleCheckOut}
+                              disabled={savingCheckin}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded bg-red-400/10 border border-red-400/20 text-red-400 text-[10px] font-bold hover:bg-red-400/20 transition-all disabled:opacity-40"
+                            >
+                              <LogOut className="w-3 h-3" />
+                              Out
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={handleCheckIn}
+                            disabled={savingCheckin}
+                            className="flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold hover:bg-primary/20 transition-all disabled:opacity-40"
+                          >
+                            <LogIn className="w-3 h-3" />
+                            Check In
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

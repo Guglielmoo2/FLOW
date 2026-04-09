@@ -7,9 +7,12 @@ interface HeaderProps {
   showBack?: boolean;
   onBack?: () => void;
   right?: React.ReactNode;
+  /** Alias for right — matches the design reference prop name */
+  rightAction?: React.ReactNode;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, showBack, onBack, right }) => {
+export const Header: React.FC<HeaderProps> = ({ title, showBack, onBack, right, rightAction }) => {
+  const actions = right ?? rightAction;
   const navigate = useNavigate();
 
   return (
@@ -25,7 +28,7 @@ export const Header: React.FC<HeaderProps> = ({ title, showBack, onBack, right }
         )}
         <h1 className="font-headline font-bold text-lg text-on-surface truncate">{title}</h1>
       </div>
-      {right && <div className="flex items-center gap-2">{right}</div>}
+      {actions && <div className="flex items-center gap-2">{actions}</div>}
     </header>
   );
 };

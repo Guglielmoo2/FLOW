@@ -21,7 +21,10 @@ import {
   Calendar,
   Wallet,
   Receipt,
-  ArrowDownRight
+  ArrowDownRight,
+  Pencil,
+  Check,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -29,6 +32,7 @@ import { useVenue } from '../context/VenueContext';
 import { TopBar } from '../components/TopBar';
 import { StaffMember } from '../types';
 import { staffService } from '../shared/data/staff';
+import { bookingService } from '../shared/data/bookings';
 import type { StaffMember as DbStaff } from '../shared/domain/types';
 
 function toUiStaff(s: DbStaff, venueName: string): StaffMember {
@@ -66,14 +70,54 @@ export const Staffing: React.FC = () => {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('All');
+  const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
+  const [shiftStartInput, setShiftStartInput] = useState('');
+  const [shiftEndInput, setShiftEndInput] = useState('');
+  const [savingShift, setSavingShift] = useState(false);
 
   useEffect(() => {
     if (!selectedVenue?.id) return;
-    staffService
-      .listByVenue({ venueId: selectedVenue.id })
-      .then((data) => setStaff(data.map((s) => toUiStaff(s, selectedVenue.name))))
+    const venueId = selectedVenue.id;
+    Promise.all([
+      staffService.listByVenue({ venueId }),
+      bookingService.statsByStaff(venueId),
+    ])
+      .then(([staffData, stats]) => {
+        setStaff(staffData.map((s) => {
+          const ui = toUiStaff(s, selectedVenue.name);
+          const st = stats[s.id];
+          if (st) {
+            ui.totalRevenueGenerated = st.revenue;
+            ui.tablesManaged = st.tablesManaged;
+          }
+          return ui;
+        }));
+      })
       .catch(console.error);
   }, [selectedVenue?.id]);
+
+  const applyStaffPatch = (id: string, patch: Partial<StaffMember>) => {
+    setStaff((prev) => prev.map((s) => s.id === id ? { ...s, ...patch } : s));
+  };
+
+  const handleSaveShift = async (memberId: string) => {
+    const prev = staff.find((s) => s.id === memberId);
+    applyStaffPatch(memberId, { shiftStart: shiftStartInput, shiftEnd: shiftEndInput });
+    setEditingShiftId(null);
+    setSavingShift(true);
+    try {
+      // TIME column format is 'HH:MM:SS', browser time input gives 'HH:MM'
+      await staffService.update(memberId, {
+        shiftStart: shiftStartInput ? `${shiftStartInput}:00` : null,
+        shiftEnd: shiftEndInput ? `${shiftEndInput}:00` : null,
+      });
+    } catch (err) {
+      console.error('[Staffing] shift save failed', err);
+      if (prev) applyStaffPatch(memberId, { shiftStart: prev.shiftStart, shiftEnd: prev.shiftEnd });
+    } finally {
+      setSavingShift(false);
+    }
+  };
 
   const filteredStaff = staff.filter(s =>
     (roleFilter === 'All' || s.role === roleFilter) &&
@@ -205,10 +249,54 @@ export const Staffing: React.FC = () => {
                         <span className="font-bold uppercase tracking-widest text-primary">{member.role}</span>
                       </div>
                       <div className="w-1 h-1 rounded-full bg-surface-accent"></div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="w-3 h-3" />
-                        <span className="font-bold uppercase tracking-widest">{member.shiftStart} - {member.shiftEnd}</span>
-                      </div>
+                      {editingShiftId === member.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="w-3 h-3" />
+                          <input
+                            type="time"
+                            value={shiftStartInput}
+                            onChange={(e) => setShiftStartInput(e.target.value)}
+                            className="bg-surface-soft border border-surface-accent rounded px-1 py-0.5 text-[10px] text-text-main focus:outline-none focus:border-primary/50 w-20"
+                          />
+                          <span>–</span>
+                          <input
+                            type="time"
+                            value={shiftEndInput}
+                            onChange={(e) => setShiftEndInput(e.target.value)}
+                            className="bg-surface-soft border border-surface-accent rounded px-1 py-0.5 text-[10px] text-text-main focus:outline-none focus:border-primary/50 w-20"
+                          />
+                          <button
+                            onClick={() => handleSaveShift(member.id)}
+                            disabled={savingShift}
+                            className="p-0.5 rounded text-primary hover:bg-primary/10 transition-colors disabled:opacity-40"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => setEditingShiftId(null)}
+                            className="p-0.5 rounded text-text-muted hover:bg-surface-soft transition-colors"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setShiftStartInput(member.shiftStart ?? '');
+                            setShiftEndInput(member.shiftEnd ?? '');
+                            setEditingShiftId(member.id);
+                          }}
+                          className="flex items-center gap-1.5 group"
+                        >
+                          <Clock className="w-3 h-3" />
+                          <span className="font-bold uppercase tracking-widest">
+                            {member.shiftStart && member.shiftEnd
+                              ? `${member.shiftStart} - ${member.shiftEnd}`
+                              : 'Set shift'}
+                          </span>
+                          <Pencil className="w-2.5 h-2.5 text-text-muted/40 group-hover:text-primary transition-colors" />
+                        </button>
+                      )}
                     </div>
 
                     {member.role === 'PR' && (

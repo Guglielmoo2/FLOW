@@ -23,6 +23,8 @@ export interface Table {
   type: 'standard' | 'vip' | 'booth';
   totalSpend?: number;
   reservedBottles?: string[];
+  guestName?: string | null;
+  seatedAt?: string | null;
 }
 
 export interface Event {

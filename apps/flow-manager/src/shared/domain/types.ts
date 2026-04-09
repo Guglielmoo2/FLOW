@@ -71,6 +71,9 @@ export interface Venue {
   slug: string;
   imageUrl: string | null;
   description: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
   timezone: string;
   status: VenueStatus;
   createdAt: string;
@@ -139,6 +142,8 @@ export interface EventTable {
   posX: number | null;
   posY: number | null;
   reservedBottles: string[];
+  guestName: string | null;
+  seatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -194,6 +199,7 @@ export interface Booking {
   venueId: string;
   eventId: string | null;
   userId: string | null;
+  staffId: string | null;
   bookingType: BookingType;
   status: BookingStatus;
   totalAmount: number;

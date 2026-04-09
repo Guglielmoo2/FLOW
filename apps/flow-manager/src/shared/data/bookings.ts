@@ -25,12 +25,31 @@ export const bookingService = {
       .order('created_at', { ascending: false });
 
     if (opts.eventId)     query = query.eq('event_id', opts.eventId);
+    if (opts.staffId)     query = query.eq('staff_id', opts.staffId);
     if (opts.status)      query = query.eq('status', opts.status);
     if (opts.bookingType) query = query.eq('booking_type', opts.bookingType);
 
     const { data, error } = await query;
     if (error) throw error;
     return toCamelArray<Booking>(data ?? []);
+  },
+
+  /** Aggregate revenue and table count per staff member for a venue */
+  async statsByStaff(venueId: string): Promise<Record<string, { revenue: number; tablesManaged: number }>> {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('staff_id, total_amount, booking_type')
+      .eq('venue_id', venueId)
+      .not('staff_id', 'is', null);
+    if (error) throw error;
+    const result: Record<string, { revenue: number; tablesManaged: number }> = {};
+    for (const row of data ?? []) {
+      const sid = row.staff_id as string;
+      if (!result[sid]) result[sid] = { revenue: 0, tablesManaged: 0 };
+      result[sid].revenue += row.total_amount ?? 0;
+      if (row.booking_type === 'table' || row.booking_type === 'hybrid') result[sid].tablesManaged++;
+    }
+    return result;
   },
 
   /** List bookings for the current authenticated user */

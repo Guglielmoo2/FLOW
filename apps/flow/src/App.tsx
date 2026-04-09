@@ -7,20 +7,24 @@ import { Home } from './pages/Home';
 import { EventDetail } from './pages/EventDetail';
 import { Login } from './pages/Login';
 import { Bookings } from './pages/Bookings';
+import { Map } from './pages/Map';
+import { Messages } from './pages/Messages';
 import { Profile } from './pages/Profile';
 
-const SWIPE_NAV = ['/', '/bookings', '/profile'];
+const SWIPE_NAV = ['/', '/bookings', '/map', '/messages', '/profile'];
 
-/** Wraps each page with fade+slide animation and horizontal swipe gesture */
 const PageWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  // Map page has its own drag — disable swipe there
+  const isMap = location.pathname === '/map';
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
+    if (isMap) return;
     const threshold = 80;
     const velocity = 400;
     const idx = SWIPE_NAV.indexOf(location.pathname);
-    if (idx === -1) return; // only on main tabs
+    if (idx === -1) return;
 
     if (info.offset.x < -threshold || info.velocity.x < -velocity) {
       if (idx < SWIPE_NAV.length - 1) navigate(SWIPE_NAV[idx + 1]);
@@ -37,7 +41,7 @@ const PageWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: -16 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        drag="x"
+        drag={isMap ? false : 'x'}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.15}
         onDragEnd={handleDragEnd}
@@ -70,11 +74,13 @@ function AppRoutes() {
   return (
     <div className="app-container overflow-hidden">
       <Routes>
-        <Route path="/login"         element={<PageWrapper><Login /></PageWrapper>} />
-        <Route path="/"              element={<PageWrapper><Home /></PageWrapper>} />
+        <Route path="/login"          element={<PageWrapper><Login /></PageWrapper>} />
+        <Route path="/"               element={<PageWrapper><Home /></PageWrapper>} />
         <Route path="/event/:eventId" element={<PageWrapper><EventDetail /></PageWrapper>} />
-        <Route path="/bookings"      element={<PageWrapper><Bookings /></PageWrapper>} />
-        <Route path="/profile"       element={<PageWrapper><Profile /></PageWrapper>} />
+        <Route path="/bookings"       element={<PageWrapper><Bookings /></PageWrapper>} />
+        <Route path="/map"            element={<PageWrapper><Map /></PageWrapper>} />
+        <Route path="/messages"       element={<PageWrapper><Messages /></PageWrapper>} />
+        <Route path="/profile"        element={<PageWrapper><Profile /></PageWrapper>} />
       </Routes>
       <ConditionalBottomNav />
     </div>
