@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings, Plus, Grid, LogOut, Trophy, Star, Gift, X } from 'lucide-react';
+import { Settings, Plus, Grid, LogOut, Trophy, Star, Gift, X, Camera, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { bookingService } from '@shared/data/bookings';
+import { uploadAvatar } from '../lib/avatar';
 import { cn } from '../lib/utils';
 
 export const Profile: React.FC = () => {
@@ -13,6 +14,32 @@ export const Profile: React.FC = () => {
   const [bookingCount, setBookingCount] = useState(0);
   const [showPointsModal, setShowPointsModal] = useState(false);
   const [activeTab, setActiveTab] = useState<'Grid' | 'Saved'>('Grid');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarClick = () => {
+    if (uploading) return;
+    setUploadError(null);
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    // Reset input so the same file can be re-selected after an error
+    e.target.value = '';
+    setUploading(true);
+    setUploadError(null);
+    try {
+      await uploadAvatar(file);
+      // AuthContext refreshes automatically via onAuthStateChange USER_UPDATED
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Errore durante il caricamento.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -72,16 +99,68 @@ export const Profile: React.FC = () => {
         {/* Background glow */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[70%] h-[60%] bg-primary/8 blur-[100px] rounded-full pointer-events-none" />
 
-        {/* Avatar */}
-        <div className="relative z-10 mb-6">
-          <div className="w-36 h-36 rounded-full p-[3px] bg-gradient-to-tr from-primary via-tertiary to-secondary shadow-[0_0_40px_rgba(204,151,255,0.25)]">
-            <div className="w-full h-full rounded-full border-4 border-background overflow-hidden bg-surface-container-high flex items-center justify-center">
-              {avatarUrl
-                ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                : <span className="font-headline text-5xl font-black text-primary/60">{displayName[0].toUpperCase()}</span>}
+        {/* Avatar — tappable per cambiare foto */}
+        <div className="relative z-10 mb-4">
+          {/* Hidden file input */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={handleFileChange}
+            disabled={uploading}
+          />
+
+          <button
+            onClick={handleAvatarClick}
+            disabled={uploading}
+            className="relative block rounded-full active:scale-95 transition-transform disabled:opacity-70"
+            aria-label="Cambia foto profilo"
+          >
+            <div className="w-36 h-36 rounded-full p-[3px] bg-gradient-to-tr from-primary via-tertiary to-secondary shadow-[0_0_40px_rgba(204,151,255,0.25)]">
+              <div className="w-full h-full rounded-full border-4 border-background overflow-hidden bg-surface-container-high flex items-center justify-center">
+                {avatarUrl
+                  ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  : <span className="font-headline text-5xl font-black text-primary/60">{displayName[0].toUpperCase()}</span>}
+              </div>
             </div>
-          </div>
+
+            {/* Camera overlay */}
+            <div className={cn(
+              'absolute inset-0 rounded-full flex items-center justify-center transition-opacity',
+              uploading ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+            )}>
+              <div className="absolute inset-0 rounded-full bg-black/50 backdrop-blur-[2px]" />
+              {uploading
+                ? <Loader2 size={32} className="relative text-white animate-spin" />
+                : <Camera size={28} className="relative text-white" />}
+            </div>
+          </button>
+
+          {/* "Cambia foto" label sotto l'avatar — solo se non ha ancora una foto */}
+          {!avatarUrl && !uploading && (
+            <p className="text-[11px] text-primary font-semibold text-center mt-2">
+              Carica foto
+            </p>
+          )}
         </div>
+
+        {/* Upload error */}
+        <AnimatePresence>
+          {uploadError && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="z-10 flex items-center gap-2 px-4 py-2 rounded-xl bg-error/15 border border-error/25 text-error text-xs font-medium mb-2 max-w-xs"
+            >
+              <span className="flex-1">{uploadError}</span>
+              <button onClick={() => setUploadError(null)} className="flex-shrink-0 opacity-60 hover:opacity-100">
+                <X size={12} />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Name */}
         <div className="text-center z-10 mb-8">

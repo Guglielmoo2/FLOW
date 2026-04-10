@@ -207,6 +207,7 @@ export interface Booking {
   guestName: string | null;
   guestEmail: string | null;
   notes: string | null;
+  bookingToken: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -230,6 +231,33 @@ export interface AuditLog {
   action: AuditAction;
   beforeJson: Record<string, unknown> | null;
   afterJson: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  userId: string;
+  venueId: string;
+  lastMessageAt: string | null;
+  createdAt: string;
+  /** Populated via venues join (customer app) */
+  venueName?: string;
+  venueImageUrl?: string | null;
+  /** Populated via users join (manager app) */
+  userName?: string;
+  userEmail?: string;
+  userAvatarUrl?: string | null;
+  /** Computed client-side from joined messages */
+  lastMessageBody?: string | null;
+  unreadCount?: number;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string;
+  readAt: string | null;
   createdAt: string;
 }
 

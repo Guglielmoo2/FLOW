@@ -98,4 +98,24 @@ export const bookingService = {
   async cancel(id: string): Promise<Booking> {
     return bookingService.update(id, { status: 'cancelled' });
   },
+
+  /**
+   * Aggregate total revenue by booking_type for a venue.
+   * Used by Analytics to build the Revenue Sources pie chart.
+   * Only counts confirmed/completed bookings.
+   */
+  async revenueByType(venueId: string): Promise<{ ticket: number; table: number; hybrid: number }> {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('booking_type, total_amount')
+      .eq('venue_id', venueId)
+      .in('status', ['confirmed', 'completed']);
+    if (error) throw error;
+    const result = { ticket: 0, table: 0, hybrid: 0 };
+    for (const row of data ?? []) {
+      const t = row.booking_type as 'ticket' | 'table' | 'hybrid';
+      if (t in result) result[t] += Number(row.total_amount ?? 0);
+    }
+    return result;
+  },
 };

@@ -51,6 +51,8 @@ import {
 import { format, parseISO, subDays } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { analyticsService } from '../shared/data/analytics';
+import { bookingService } from '../shared/data/bookings';
+import { eventService } from '../shared/data/events';
 import type { AnalyticsSnapshot } from '../shared/domain/types';
 
 // ------------------------------------
@@ -121,14 +123,19 @@ function toWeekBarPoint(s: AnalyticsSnapshot, i: number) {
 }
 
 // ------------------------------------
-// Revenue Sources — nessuna breakdown reale nel DB.
-// Manteniamo la distribuzione di design come placeholder esplicito.
+// Helper: mappa start_time "HH:MM:SS" → slot notturno (0–4)
+// Slot: 0=20-22h, 1=22-00h, 2=00-02h, 3=02-04h, 4=04-06h
 // ------------------------------------
-const REVENUE_SOURCE_DATA = [
-  { name: 'Ticket Revenue', value: 65, color: 'var(--primary)' },
-  { name: 'Organic', value: 25, color: 'var(--secondary)' },
-  { name: 'FLOW App', value: 10, color: 'var(--tertiary)' },
-];
+function timeToSlot(t: string | null): number | null {
+  if (!t) return null;
+  const h = parseInt(t.slice(0, 2), 10);
+  if (h >= 20 && h < 22) return 0;
+  if (h >= 22)           return 1;
+  if (h >= 0 && h < 2)  return 2;
+  if (h >= 2 && h < 4)  return 3;
+  if (h >= 4 && h < 6)  return 4;
+  return null; // fuori finestra notturna
+}
 
 // ------------------------------------
 // Component
@@ -139,9 +146,12 @@ export const Analytics: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'overview' | 'flow'>('overview');
 
-  const [latestDaily,  setLatestDaily]  = useState<AnalyticsSnapshot | null>(null);
-  const [latestWeekly, setLatestWeekly] = useState<AnalyticsSnapshot | null>(null);
+  const [latestDaily,    setLatestDaily]    = useState<AnalyticsSnapshot | null>(null);
+  const [latestWeekly,   setLatestWeekly]   = useState<AnalyticsSnapshot | null>(null);
+  const [prevWeekly,     setPrevWeekly]     = useState<AnalyticsSnapshot | null>(null);
   const [dailySnapshots, setDailySnapshots] = useState<AnalyticsSnapshot[]>([]);
+  const [revenueByType,  setRevenueByType]  = useState<{ ticket: number; table: number; hybrid: number } | null>(null);
+  const [peakHeatmap,    setPeakHeatmap]    = useState<number[][] | null>(null); // [5 slots][7 days]
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
 
@@ -158,16 +168,38 @@ export const Analytics: React.FC = () => {
 
     Promise.all([
       analyticsService.getLatest(venueId, 'daily'),
-      analyticsService.getLatest(venueId, 'weekly'),
+      analyticsService.listByVenue({ venueId, snapshotType: 'weekly' }),   // per trend settimanale
       analyticsService.listByVenue({ venueId, snapshotType: 'daily', fromDate }),
+      bookingService.revenueByType(venueId),
+      eventService.listByVenue({ venueId }),                                  // per Peak Hours heatmap
     ])
-      .then(([daily, weekly, series]) => {
+      .then(([daily, weeklies, series, revByType, events]) => {
         setLatestDaily(daily);
-        setLatestWeekly(weekly);
-        // Ordine ascendente per il grafico (dal più vecchio al più recente)
+
+        // Ordine decrescente — weeklies[0] = ultimo, weeklies[1] = precedente
+        const sortedW = [...weeklies].sort((a, b) => b.snapshotDate.localeCompare(a.snapshotDate));
+        setLatestWeekly(sortedW[0] ?? null);
+        setPrevWeekly(sortedW[1] ?? null);
+
+        // Ordine ascendente per il grafico
         setDailySnapshots([...series].sort(
           (a, b) => a.snapshotDate.localeCompare(b.snapshotDate)
         ));
+
+        setRevenueByType(revByType);
+
+        // ── Peak Hours heatmap da eventi pubblicati ──────────────────
+        // matrice [slot 0-4][giorno 0=Lun...6=Dom]
+        const matrix: number[][] = Array.from({ length: 5 }, () => new Array(7).fill(0));
+        for (const ev of events) {
+          if (!ev.date || !ev.startTime) continue;
+          const slot = timeToSlot(String(ev.startTime));
+          if (slot === null) continue;
+          const jsDay  = new Date(ev.date).getDay(); // 0=Dom...6=Sab
+          const dayIdx = (jsDay + 6) % 7;            // 0=Lun...6=Dom
+          matrix[slot][dayIdx]++;
+        }
+        setPeakHeatmap(matrix);
       })
       .catch((err) => {
         console.error('[Analytics] fetch error', err);
@@ -189,6 +221,39 @@ export const Analytics: React.FC = () => {
   const tablesAvail    = Math.max(0, tablesTotal - tablesOccupied);
 
   const weeklyRevenue = wp.totalRevenue;
+
+  // ── Week-over-week trend ────────────────────────────────────────────────────
+  const pwp           = getPayload(prevWeekly);
+  const weeklyTrend   = (weeklyRevenue != null && pwp.totalRevenue != null && pwp.totalRevenue > 0)
+    ? ((weeklyRevenue - pwp.totalRevenue) / pwp.totalRevenue) * 100
+    : null;
+  const weeklyOccupancy = wp.occupancyRate;
+
+  // ── Revenue Sources pie data (reale) ───────────────────────────────────────
+  const revTotal = revenueByType
+    ? revenueByType.ticket + revenueByType.table + revenueByType.hybrid
+    : 0;
+  const pct = (v: number) => revTotal > 0 ? Math.round((v / revTotal) * 100) : 0;
+  const revSourceData = revenueByType && revTotal > 0
+    ? [
+        { name: 'Ticket',  value: pct(revenueByType.ticket),  color: 'var(--primary)',   raw: revenueByType.ticket },
+        { name: 'Tavolo',  value: pct(revenueByType.table),   color: 'var(--secondary)', raw: revenueByType.table },
+        { name: 'Hybrid',  value: pct(revenueByType.hybrid),  color: 'var(--tertiary)',  raw: revenueByType.hybrid },
+      ].filter((d) => d.value > 0)
+    : [
+        { name: 'Ticket',  value: 65, color: 'var(--primary)',   raw: 0 },
+        { name: 'Tavolo',  value: 25, color: 'var(--secondary)', raw: 0 },
+        { name: 'Hybrid',  value: 10, color: 'var(--tertiary)',  raw: 0 },
+      ];
+  const hasRevData = revenueByType != null && revTotal > 0;
+
+  // ── Peak Hours heatmap normalizzata (0–1) ──────────────────────────────────
+  const heatmaxVal = peakHeatmap
+    ? Math.max(...peakHeatmap.flat(), 1)
+    : 1;
+  const normalizedHeatmap = peakHeatmap
+    ? peakHeatmap.map((row) => row.map((v) => v / heatmaxVal))
+    : null;
 
   // Trend chart — 30 giorni di daily snapshots
   const trendData = dailySnapshots.map(toTrendPoint);
@@ -331,7 +396,7 @@ export const Analytics: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Net Profit — placeholder (nessun dato costi nel DB) */}
+                  {/* Weekly Revenue — dati reali da snapshot settimanale */}
                   <div className="glass p-8 rounded-[2.5rem] border-l-8 border-secondary relative overflow-hidden group">
                     <div className="absolute -top-10 -right-10 w-40 h-40 bg-secondary/5 rounded-full blur-3xl group-hover:bg-secondary/10 transition-all" />
                     <div className="flex justify-between items-start mb-8">
@@ -339,20 +404,44 @@ export const Analytics: React.FC = () => {
                         <TrendingUp className="w-6 h-6" />
                       </div>
                       <div className="text-right">
-                        <span className="px-3 py-1 bg-secondary/10 text-secondary text-[0.6875rem] font-black rounded-full border border-secondary/20">+12.8%</span>
-                        <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest mt-1">vs last month</p>
+                        {weeklyTrend != null ? (
+                          <>
+                            <span className={cn(
+                              'px-3 py-1 text-[0.6875rem] font-black rounded-full border',
+                              weeklyTrend >= 0
+                                ? 'bg-green-500/10 text-green-400 border-green-500/20'
+                                : 'bg-red-500/10 text-red-400 border-red-500/20'
+                            )}>
+                              {weeklyTrend >= 0 ? '+' : ''}{weeklyTrend.toFixed(1)}%
+                            </span>
+                            <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest mt-1">vs settimana prec.</p>
+                          </>
+                        ) : (
+                          <span className="px-3 py-1 bg-surface-soft text-text-muted text-[0.6875rem] font-black rounded-full border border-surface-accent">Snapshot</span>
+                        )}
                       </div>
                     </div>
-                    <p className="text-[0.6875rem] uppercase tracking-widest text-text-muted font-bold mb-1">Net Profit</p>
-                    <h2 className="text-6xl font-black text-text-main tracking-tighter leading-none mb-4">€48,220</h2>
+                    <p className="text-[0.6875rem] uppercase tracking-widest text-text-muted font-bold mb-1">Ricavi Settimanali</p>
+                    {loading ? (
+                      <div className="h-16 flex items-center">
+                        <Loader2 className="w-6 h-6 animate-spin text-secondary/50" />
+                      </div>
+                    ) : (
+                      <h2 className="text-5xl font-black text-text-main tracking-tighter leading-none mb-4">
+                        {fmtRevenue(weeklyRevenue)}
+                      </h2>
+                    )}
                     <div className="flex items-center gap-4 mt-8 pt-8 border-t border-surface-accent">
                       <div className="flex-1">
-                        <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest mb-1">Profit Margin</p>
+                        <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest mb-1">Occupancy Sett.</p>
                         <div className="w-full h-1.5 bg-surface-soft rounded-full overflow-hidden">
-                          <div className="h-full bg-secondary rounded-full" style={{ width: '34%' }} />
+                          <div
+                            className="h-full bg-secondary rounded-full transition-all duration-700"
+                            style={{ width: `${Math.round((weeklyOccupancy ?? 0) * 100)}%` }}
+                          />
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-text-main">34%</span>
+                      <span className="text-xs font-bold text-text-main">{fmtPct(weeklyOccupancy)}</span>
                     </div>
                   </div>
                 </div>
@@ -481,28 +570,37 @@ export const Analytics: React.FC = () => {
                   </div>
                 </div>
 
-                {/* PieChart Revenue Sources — label centrale da snapshot reale */}
+                {/* PieChart Revenue Sources — dati reali da bookingService.revenueByType */}
                 <div className="col-span-12 lg:col-span-4 glass p-8 rounded-[2.5rem] border border-surface-accent flex flex-col">
-                  <h3 className="text-xl font-black text-text-main tracking-tight mb-2">Revenue Sources</h3>
-                  <p className="text-xs text-text-muted mb-8 uppercase tracking-widest font-bold">Booking channel distribution</p>
+                  <div className="flex items-start justify-between mb-2">
+                    <h3 className="text-xl font-black text-text-main tracking-tight">Revenue Sources</h3>
+                    {!hasRevData && !loading && (
+                      <span className="text-[9px] text-text-muted uppercase font-bold tracking-widest border border-surface-accent rounded-full px-2 py-0.5">Stima</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-text-muted mb-8 uppercase tracking-widest font-bold">Booking type distribution</p>
 
                   <div className="flex-1 flex items-center justify-center relative">
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest">Ticket Revenue</p>
+                      <p className="text-[0.6rem] text-text-muted uppercase font-bold tracking-widest">
+                        {hasRevData ? 'Totale Confermati' : 'Ticket Revenue'}
+                      </p>
                       {loading ? (
                         <Loader2 className="w-5 h-5 animate-spin text-primary/50 mt-1" />
                       ) : (
                         <p className="text-3xl font-black text-text-main">
-                          {totalRevenue != null
-                            ? `€${Math.round(totalRevenue / 1000)}k`
-                            : '—'}
+                          {hasRevData
+                            ? `€${Math.round(revTotal / 1000)}k`
+                            : totalRevenue != null
+                              ? `€${Math.round(totalRevenue / 1000)}k`
+                              : '—'}
                         </p>
                       )}
                     </div>
                     <ResponsiveContainer width="100%" height={250}>
                       <PieChart>
                         <Pie
-                          data={REVENUE_SOURCE_DATA}
+                          data={revSourceData}
                           cx="50%"
                           cy="50%"
                           innerRadius={70}
@@ -510,7 +608,7 @@ export const Analytics: React.FC = () => {
                           paddingAngle={8}
                           dataKey="value"
                         >
-                          {REVENUE_SOURCE_DATA.map((entry, index) => (
+                          {revSourceData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
                           ))}
                         </Pie>
@@ -521,19 +619,30 @@ export const Analytics: React.FC = () => {
                             borderRadius: '12px',
                             color: 'var(--text-main)',
                           }}
+                          formatter={(value: number, _name: string, props: { payload?: { raw?: number } }) => [
+                            hasRevData && props?.payload?.raw != null
+                              ? `${fmtRevenue(props.payload.raw)} (${value}%)`
+                              : `${value}%`,
+                            '',
+                          ]}
                         />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
 
                   <div className="space-y-4 mt-8">
-                    {REVENUE_SOURCE_DATA.map((source) => (
+                    {revSourceData.map((source) => (
                       <div key={source.name} className="flex items-center justify-between p-3 rounded-xl bg-surface-soft border border-surface-accent">
                         <div className="flex items-center gap-3">
                           <div className="w-3 h-3 rounded-full" style={{ backgroundColor: source.color }} />
                           <span className="text-xs font-bold text-text-muted uppercase tracking-widest">{source.name}</span>
                         </div>
-                        <span className="text-sm font-black text-text-main">{source.value}%</span>
+                        <div className="text-right">
+                          <span className="text-sm font-black text-text-main">{source.value}%</span>
+                          {hasRevData && (
+                            <p className="text-[9px] text-text-muted">{fmtRevenue(source.raw)}</p>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -574,12 +683,16 @@ export const Analytics: React.FC = () => {
                 ))}
               </div>
 
-              {/* ── Peak Hours Heatmap — invariata ── */}
+              {/* ── Peak Hours Heatmap — dati reali dagli eventi pubblicati ── */}
               <div className="glass p-10 rounded-[3rem] border border-surface-accent">
                 <div className="flex items-center justify-between mb-10">
                   <div>
                     <h3 className="text-2xl font-black text-text-main tracking-tight">Peak Hours Heatmap</h3>
-                    <p className="text-sm text-text-muted">Weekly occupancy density by hour</p>
+                    <p className="text-sm text-text-muted">
+                      {normalizedHeatmap
+                        ? 'Distribuzione eventi per giorno e fascia oraria'
+                        : 'Weekly occupancy density by hour'}
+                    </p>
                   </div>
                   <div className="flex items-center gap-6">
                     <div className="flex items-center gap-2">
@@ -600,22 +713,37 @@ export const Analytics: React.FC = () => {
                       <div key={time} className="h-10 flex items-center text-[0.6rem] font-black text-text-muted uppercase tracking-widest">{time}</div>
                     ))}
                   </div>
-                  {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((day, i) => (
+                  {['LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB', 'DOM'].map((day, i) => (
                     <div key={day} className="space-y-4">
                       <div className="text-center text-[0.6875rem] font-black text-text-main tracking-widest mb-4">{day}</div>
-                      {[0.2, 0.4, 0.8, 1, 0.6].map((opacity, j) => (
-                        <motion.div
-                          key={j}
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          transition={{ delay: (i + j) * 0.05 }}
-                          className="h-10 rounded-xl bg-primary transition-all hover:scale-110 cursor-pointer border border-surface-accent"
-                          style={{ opacity: day === 'FRI' || day === 'SAT' ? opacity : opacity * 0.5 }}
-                        />
-                      ))}
+                      {[0, 1, 2, 3, 4].map((slotIdx) => {
+                        // Se abbiamo dati reali usiamo quelli, altrimenti pattern visivo
+                        const intensity = normalizedHeatmap
+                          ? normalizedHeatmap[slotIdx][i]
+                          : (day === 'VEN' || day === 'SAB')
+                            ? [0.2, 0.4, 0.8, 1, 0.6][slotIdx]
+                            : [0.2, 0.4, 0.8, 1, 0.6][slotIdx] * 0.3;
+                        const count = peakHeatmap ? peakHeatmap[slotIdx][i] : null;
+                        return (
+                          <motion.div
+                            key={slotIdx}
+                            initial={{ scale: 0 }}
+                            animate={{ scale: 1 }}
+                            transition={{ delay: (i + slotIdx) * 0.04 }}
+                            title={count != null ? `${count} event${count !== 1 ? 'i' : 'o'}` : undefined}
+                            className="h-10 rounded-xl bg-primary transition-all hover:scale-110 cursor-pointer border border-surface-accent relative"
+                            style={{ opacity: Math.max(intensity, 0.04) }}
+                          />
+                        );
+                      })}
                     </div>
                   ))}
                 </div>
+                {normalizedHeatmap && heatmaxVal === 1 && peakHeatmap?.flat().every(v => v === 0) && (
+                  <p className="text-center text-xs text-text-muted mt-6 italic">
+                    Nessun evento con orario definito — aggiungi un orario di inizio agli eventi per popolare la heatmap.
+                  </p>
+                )}
               </div>
             </motion.div>
 

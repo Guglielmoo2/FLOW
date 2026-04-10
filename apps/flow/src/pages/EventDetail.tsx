@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Calendar, Clock, MapPin, Users, CheckCircle2, AlertCircle,
-  Loader2, Sofa, Crown, LayoutGrid, UserCheck, X
+  Loader2, Sofa, Crown, LayoutGrid, UserCheck, X, Ticket as TicketIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO } from 'date-fns';
@@ -395,6 +395,15 @@ export const EventDetail: React.FC = () => {
                                 ? 'Prenota'
                                 : 'Accedi per prenotare'}
                       </button>
+                      {ts?.state === 'success' && (
+                        <button
+                          onClick={() => navigate('/bookings')}
+                          className="w-full flex items-center justify-center gap-1.5 text-xs text-primary font-semibold py-1 hover:opacity-80 transition-opacity"
+                        >
+                          <TicketIcon size={13} />
+                          Vedi il tuo biglietto
+                        </button>
+                      )}
                     </motion.div>
                   );
                 })}
@@ -498,6 +507,15 @@ export const EventDetail: React.FC = () => {
                             ? 'Prenota tavolo'
                             : 'Accedi per prenotare'}
                       </button>
+                      {ts?.state === 'success' && (
+                        <button
+                          onClick={() => navigate('/bookings')}
+                          className="w-full flex items-center justify-center gap-1.5 text-xs text-primary font-semibold py-1 hover:opacity-80 transition-opacity"
+                        >
+                          <TicketIcon size={13} />
+                          Vedi la tua prenotazione
+                        </button>
+                      )}
                     </motion.div>
                   );
                 })}

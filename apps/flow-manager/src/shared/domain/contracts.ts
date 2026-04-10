@@ -37,6 +37,9 @@ export interface UpdateVenueInput {
   description?: string;
   timezone?: string;
   status?: VenueStatus;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface ListVenuesOptions extends ListOptions {
@@ -276,6 +279,24 @@ export interface ListSnapshotsOptions extends ListOptions {
   snapshotType?: 'daily' | 'weekly' | 'monthly' | 'event';
   fromDate?: string;
   toDate?: string;
+}
+
+// ------------------------------------
+// MESSAGES CONTRACTS
+// ------------------------------------
+
+export interface SendMessageInput {
+  conversationId: string;
+  body: string;
+}
+
+export interface StartConversationInput {
+  venueId: string;
+}
+
+export interface ListConversationsOptions extends ListOptions {
+  userId?: string;
+  venueId?: string;
 }
 
 // ------------------------------------

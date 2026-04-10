@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ticket, Calendar, Loader2, CheckCircle2, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { Ticket, Calendar, Loader2, CheckCircle2, XCircle, Clock, AlertTriangle, QrCode } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
@@ -162,6 +162,17 @@ export const Bookings: React.FC = () => {
                       </span>
                     </div>
                   </button>
+
+                  {/* Token / QR section */}
+                  <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface-container-high border border-white/5">
+                    <QrCode size={14} className="text-primary/60 flex-shrink-0" />
+                    <span className="text-[10px] text-on-surface-variant uppercase tracking-widest flex-shrink-0">Codice</span>
+                    <span className="font-mono text-xs font-bold text-primary tracking-widest flex-1 text-right">
+                      {booking.bookingToken
+                        ? booking.bookingToken.match(/.{1,4}/g)?.join(' ')
+                        : '—'}
+                    </span>
+                  </div>
 
                   {/* Cancel section — only for cancellable bookings */}
                   {canCancel && (

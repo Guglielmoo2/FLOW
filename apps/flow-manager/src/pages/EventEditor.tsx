@@ -201,17 +201,24 @@ export const EventEditor: React.FC = () => {
   useEffect(() => {
     if (!eventId) return;
     setLoadingEvent(true);
+    setLoadError(null);
     eventService.getById(eventId)
       .then((event) => {
-        if (event && selectedVenue) {
-          const loaded = dbEventToFormData(event, selectedVenue.name);
-          setFormData(loaded);
-          // Reset history to loaded state so undo doesn't go back to empty form
-          setHistory([{ formData: JSON.parse(JSON.stringify(loaded)), sections: JSON.parse(JSON.stringify(sections)) }]);
-          setHistoryIndex(0);
+        if (!event) {
+          setLoadError('Evento non trovato. Potrebbe essere stato eliminato.');
+          return;
         }
+        setLoadedEvent(event);
+        const loaded = dbEventToFormData(event, selectedVenue?.name ?? '');
+        setFormData(loaded);
+        // Reset history so undo doesn't go back to the empty/mock form
+        setHistory([{ formData: JSON.parse(JSON.stringify(loaded)), sections: JSON.parse(JSON.stringify(sections)) }]);
+        setHistoryIndex(0);
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error('[EventEditor] load failed', err);
+        setLoadError('Errore nel caricamento dell\'evento. Riprova o torna all\'agenda.');
+      })
       .finally(() => setLoadingEvent(false));
   }, [eventId, selectedVenue?.id]);
 
@@ -335,6 +342,9 @@ export const EventEditor: React.FC = () => {
     };
   }, [selectedVenue]);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedEvent, setLoadedEvent] = useState<DbEvent | null>(null);
+
   const [publishing, setPublishing] = useState(false);
   const [publishedId, setPublishedId] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -344,33 +354,43 @@ export const EventEditor: React.FC = () => {
     setPublishing(true);
     setPublishError(null);
     try {
-      const payload = {
-        title:       formData.title,
-        description: formData.description || undefined,
-        category:    formData.category || undefined,
-        status:      'published' as const,
-        visibility:  'public' as const,
-        date:        formData.date || undefined,
-        startTime:   formData.startTime || undefined,
-        endTime:     formData.endTime || undefined,
-      };
-
       if (isEditMode && eventId) {
         // ── Edit mode: update existing event ──────────────
-        const existing = await eventService.getById(eventId);
-        const updated = await eventService.update(eventId, payload);
+        // Preserve the event's existing status and visibility — "Save Changes"
+        // should not accidentally publish a draft or change visibility.
+        const editPayload = {
+          title:       formData.title,
+          description: formData.description || undefined,
+          category:    formData.category || undefined,
+          status:      loadedEvent?.status ?? 'published' as const,
+          visibility:  loadedEvent?.visibility ?? 'public' as const,
+          date:        formData.date || undefined,
+          startTime:   formData.startTime || undefined,
+          endTime:     formData.endTime || undefined,
+        };
+        const updated = await eventService.update(eventId, editPayload);
         await auditService.write({
           venueId:    selectedVenue.id,
           entityType: 'event',
           entityId:   updated.id,
           action:     'update',
-          beforeJson: existing ? { title: existing.title, status: existing.status } : undefined,
+          beforeJson: loadedEvent ? { title: loadedEvent.title, status: loadedEvent.status } : undefined,
           afterJson:  { title: updated.title, status: updated.status },
         });
         setPublishedId(updated.id);
       } else {
         // ── Create mode: new event ─────────────────────────
-        const created = await eventService.create({ venueId: selectedVenue.id, ...payload });
+        const createPayload = {
+          title:       formData.title,
+          description: formData.description || undefined,
+          category:    formData.category || undefined,
+          status:      'published' as const,
+          visibility:  'public' as const,
+          date:        formData.date || undefined,
+          startTime:   formData.startTime || undefined,
+          endTime:     formData.endTime || undefined,
+        };
+        const created = await eventService.create({ venueId: selectedVenue.id, ...createPayload });
         await auditService.write({
           venueId:    selectedVenue.id,
           entityType: 'event',
@@ -382,7 +402,7 @@ export const EventEditor: React.FC = () => {
       }
     } catch (err) {
       console.error('[EventEditor] save failed', err);
-      setPublishError('Save failed — check console for details.');
+      setPublishError('Salvataggio fallito — controlla la console per i dettagli.');
     } finally {
       setPublishing(false);
     }
@@ -1165,6 +1185,18 @@ export const EventEditor: React.FC = () => {
           {loadingEvent ? (
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : loadError ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+              <ShieldAlert className="w-12 h-12 text-red-400 opacity-60" />
+              <p className="text-sm font-bold text-text-main">Impossibile caricare l'evento</p>
+              <p className="text-xs text-text-muted max-w-xs">{loadError}</p>
+              <button
+                onClick={() => navigate('/agenda')}
+                className="mt-2 px-6 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:opacity-90 transition-all active:scale-95"
+              >
+                Torna all'Agenda
+              </button>
             </div>
           ) : (
           <div className={cn(
