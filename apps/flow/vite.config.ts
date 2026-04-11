@@ -11,4 +11,7 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, '../flow-manager/src/shared'),
     },
   },
+  server: {
+    allowedHosts: true,
+  },
 });
