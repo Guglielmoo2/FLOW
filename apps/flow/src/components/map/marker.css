@@ -1,0 +1,91 @@
+/* =============================================================
+   FLOW map marker — cinematic pin.
+   States via [data-selected], [data-featured].
+   ============================================================= */
+
+.flow-marker {
+  --c-primary: #cc97ff;
+  --c-primary-strong: #a855f7;
+  --c-primary-glow: rgba(204, 151, 255, 0.55);
+
+  position: relative;
+  width: 34px; height: 34px;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flow-marker:hover { transform: translate(-50%, -55%) scale(1.06); }
+
+.flow-marker__halo {
+  position: absolute; inset: -10px;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--c-primary-glow) 0%, transparent 65%);
+  opacity: 0; transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+.flow-marker__ring {
+  position: absolute; inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255,255,255,0.55);
+  box-shadow: 0 0 18px rgba(204,151,255,0.35), 0 2px 10px rgba(0,0,0,0.6);
+  background: radial-gradient(circle at 35% 25%, rgba(255,255,255,0.15), transparent 55%);
+}
+
+.flow-marker__core {
+  position: absolute; inset: 4px;
+  border-radius: 999px;
+  background: linear-gradient(140deg, #1a0b2e 0%, #2d0a52 55%, #47007c 100%);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--c-primary);
+  transition: background 220ms ease, color 220ms ease;
+}
+
+.flow-marker__glyph { width: 14px; height: 14px; display: block; }
+.flow-marker__glyph svg { width: 100%; height: 100%; display: block; }
+
+.flow-marker__label {
+  position: absolute;
+  top: calc(100% + 6px); left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 8, 22, 0.85);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.92);
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.02em; white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity 180ms ease, transform 220ms ease;
+  transform-origin: top center;
+}
+
+.flow-marker:hover .flow-marker__halo  { opacity: 0.9; }
+.flow-marker:hover .flow-marker__label { opacity: 1; transform: translateX(-50%) translateY(2px); }
+
+/* ---- Featured — gold accent + always-on halo ---- */
+.flow-marker[data-featured="true"] .flow-marker__ring {
+  border-color: rgba(255, 223, 128, 0.85);
+  box-shadow: 0 0 22px rgba(255, 206, 92, 0.55), 0 2px 12px rgba(0,0,0,0.7);
+}
+.flow-marker[data-featured="true"] .flow-marker__core  {
+  background: linear-gradient(140deg, #2a1400 0%, #4a2800 55%, #7a4a00 100%);
+  color: #ffd37a;
+}
+.flow-marker[data-featured="true"] .flow-marker__halo  { opacity: 0.55; }
+
+/* ---- Selected — expanded, constant pulse ---- */
+.flow-marker[data-selected="true"] {
+  z-index: 3;
+  transform: translate(-50%, -58%) scale(1.18);
+}
+.flow-marker[data-selected="true"] .flow-marker__halo  { opacity: 1; animation: flowMarkerPulse 2.2s ease-in-out infinite; }
+.flow-marker[data-selected="true"] .flow-marker__ring  { border-color: #fff; box-shadow: 0 0 28px var(--c-primary-glow), 0 0 60px rgba(168, 85, 247, 0.45); }
+.flow-marker[data-selected="true"] .flow-marker__label { opacity: 1; }
+
+@keyframes flowMarkerPulse {
+  0%, 100% { transform: scale(1);    opacity: 0.65; }
+  50%      { transform: scale(1.35); opacity: 1; }
+}

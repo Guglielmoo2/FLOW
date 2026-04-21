@@ -44,6 +44,31 @@ export interface UpdateVenueInput {
 
 export interface ListVenuesOptions extends ListOptions {
   status?: VenueStatus;
+  city?: string;
+  category?: string;
+  featured?: boolean;
+}
+
+/**
+ * Bounding box in WGS84 degrees.
+ * Conventions: south/north are latitudes; west/east are longitudes.
+ * When `west > east` the bbox crosses the antimeridian (RPC handles this).
+ */
+export interface MapBounds {
+  south: number;
+  west:  number;
+  north: number;
+  east:  number;
+}
+
+export interface ListVenuesInBoundsOptions extends MapBounds {
+  /** Upper bound (default 200, DB-clamped to 500). */
+  maxRows?: number;
+}
+
+export interface ListHotspotsOptions {
+  /** Upper bound (default 20, DB-clamped to 100). */
+  maxRows?: number;
 }
 
 // ------------------------------------

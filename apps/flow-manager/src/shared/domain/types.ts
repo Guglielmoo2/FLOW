@@ -76,6 +76,15 @@ export interface Venue {
   lng: number | null;
   timezone: string;
   status: VenueStatus;
+  /** Map/discovery fields (migration 022). Nullable until back-filled per venue. */
+  category: string | null;
+  city: string | null;
+  countryCode: string | null;
+  featured: boolean;
+  /** Populated only by venueService.listHotspots() — not a DB column. */
+  trendingScore?: number;
+  /** Client-computed: venue has an event currently running. */
+  liveNow?: boolean;
   createdAt: string;
   updatedAt: string;
 }
